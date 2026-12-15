@@ -1,6 +1,5 @@
 import {Environment} from '../../src/world/Environment'
-import {assets} from '../../src/render/Assets'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import { assets, modelLoader } from '../../src/render/Assets'
 import {readFileSync} from 'node:fs'
 import {tracks} from '../../src/tracks'
 import R from '@dimforge/rapier3d-compat'
@@ -28,8 +27,8 @@ R.init().then(async()=>{
 
 const materials=new Map()
 for(const name of ['pine_trees','traffic_cone','tire_stack']){
- const b=readFileSync('public/assets/models/'+name+'.glb')
- const g=(await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')).scene
+ const json = readFileSync('public/assets/models/'+name+'.json','utf8')
+ const g=(await modelLoader().parseAsync(json,'')).scene
  g.traverse((m:any)=>{if(m.isMesh){Object.setPrototypeOf(m,T.Mesh.prototype);materials.set(m.material,name)}})
  assets.models.set(name,g)
 }

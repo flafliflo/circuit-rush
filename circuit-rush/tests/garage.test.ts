@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { assets } from '../src/render/Assets'
+import { assets, modelLoader } from '../src/render/Assets'
 import { CarModel } from '../src/vehicle/CarModel'
 import { botDesign, finishes, layer, loadLibrary, migrate, preset, saveLibrary, type Library } from '../src/garage/Design'
 import { locate, project } from '../src/garage/Livery'
@@ -50,8 +49,8 @@ beforeAll(async () => {
   const moduleName = 'node:fs/promises'
   const { readFile } = await import(moduleName)
   for (const name of ['sports_car_white','sports_car']) {
-    const bytes: Uint8Array = await readFile('public/assets/models/'+name+'.glb')
-    const gltf = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer,'')
+    const json = await readFile('public/assets/models/'+name+'.json','utf8')
+    const gltf = await modelLoader().parseAsync(json,'')
     assets.models.set(name,gltf.scene)
   }
   assets.ready = true

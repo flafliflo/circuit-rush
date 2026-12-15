@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { graphics } from './GraphicsConfig'
 
@@ -7,20 +6,82 @@ const models = new Map<string, T.Group>()
 const textures = new Map<string, T.Texture>()
 export const assets = { models, sky: null as T.DataTexture | null, ready: false }
 
+// Three normally fetches data URIs. Decode them locally under connect-src 'self'.
+function embeddedBytes(uri: string) {
+  const data = atob(uri.split(',')[1])
+  const bytes = new Uint8Array(data.length)
+  for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i)
+  return bytes
+}
+
+export function modelLoader() {
+  return new GLTFLoader().register(parser => {
+    parser.loadBuffer = async index => embeddedBytes(parser.json.buffers[index].uri).buffer
+    return {
+      name: 'EmbeddedAssets',
+      loadTexture(index) {
+        const source = parser.json.textures[index].source
+        const loader = new T.ImageBitmapLoader()
+        loader.load = (uri, done, _, fail) => {
+          const blob = new Blob([embeddedBytes(uri)], { type: parser.json.images[source].mimeType })
+          createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then(done, fail)
+        }
+        return parser.loadTextureImage(index, source, loader)
+      }
+    }
+  })
+}
+
+// convert-sky.mjs writes a single unfiltered RGBA8 IDAT. Inflate it directly
+// because canvas premultiplication would round RGB using the exponent as alpha.
+export async function decodeSky(png: ArrayBuffer) {
+  const header = new DataView(png)
+  const width = header.getUint32(16), height = header.getUint32(20)
+  if (header.getUint16(24) !== 0x0806 || header.getUint32(37) !== 0x49444154) {
+    throw Error('Expected RGBE PNG from convert-sky.mjs')
+  }
+  const compressed = new Uint8Array(png, 41, header.getUint32(33))
+  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))
+  const rows = new Uint8Array(await new Response(stream).arrayBuffer())
+  if (rows.length !== height * (width * 4 + 1)) throw Error('Invalid RGBE dimensions')
+  const data = new Uint16Array(width * height * 4)
+  const one = T.DataUtils.toHalfFloat(1)
+  let offset = 0, dest = 0
+  for (let y = 0; y < height; y++) {
+    if (rows[offset++] !== 0) throw Error('Expected unfiltered RGBE scanlines')
+    for (let x = 0; x < width; x++) {
+      const scale = 2 ** (rows[offset + 3] - 128) / 255
+      for (let c = 0; c < 3; c++) {
+        data[dest++] = T.DataUtils.toHalfFloat(Math.min(rows[offset++] * scale, 65504))
+      }
+      offset++
+      data[dest++] = one
+    }
+  }
+  const texture = new T.DataTexture(data, width, height, T.RGBAFormat, T.HalfFloatType)
+  texture.mapping = T.EquirectangularReflectionMapping
+  texture.colorSpace = T.LinearSRGBColorSpace
+  texture.minFilter = texture.magFilter = T.LinearFilter
+  texture.generateMipmaps = false
+  texture.flipY = true
+  texture.needsUpdate = true
+  return texture
+}
+
 // Only the browser entry point loads files. Missing assets fail independently.
 export async function loadAssets() {
-  const gltf = new GLTFLoader()
+  const gltf = modelLoader()
   const images = new T.TextureLoader()
   const pending: Promise<void>[] = []
   for (const name of ['sports_car', 'sports_car_white', 'pine_trees', 'traffic_cone', 'tire_stack']) {
-    pending.push(gltf.loadAsync('/assets/models/' + name + '.glb').then(result => {
+    pending.push(gltf.loadAsync('assets/models/' + name + '.json').then(result => {
       models.set(name, result.scene)
     }))
   }
   for (const name of ['asphalt_track', 'grass_ground', 'concrete_floor_02', 'gravel_floor']) {
     for (const channel of ['diff', 'nor_gl', 'rough']) {
       const key = name + '_' + channel
-      pending.push(images.loadAsync('/assets/textures/' + key + '_1k.jpg').then(texture => {
+      pending.push(images.loadAsync('assets/textures/' + key + '_1k.jpg').then(texture => {
         if (channel === 'diff') texture.colorSpace = T.SRGBColorSpace
         texture.wrapS = texture.wrapT = T.RepeatWrapping
         texture.repeat.setScalar(1 / graphics.tileSize)
@@ -28,9 +89,9 @@ export async function loadAssets() {
       }))
     }
   }
-  pending.push(new HDRLoader().loadAsync('/assets/hdri/kloofendal_2k.hdr').then(texture => {
-    texture.mapping = T.EquirectangularReflectionMapping
-    assets.sky = texture
+  pending.push(fetch('assets/hdri/kloofendal_2k_rgbe.png').then(async response => {
+    if (!response.ok) throw Error(response.statusText)
+    assets.sky = await decodeSky(await response.arrayBuffer())
   }))
   await Promise.allSettled(pending)
   assets.ready = true
