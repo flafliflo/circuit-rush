@@ -3,3 +3,4 @@ dist/
 .claude/
 .npm/
 *.log
+*.npm/
