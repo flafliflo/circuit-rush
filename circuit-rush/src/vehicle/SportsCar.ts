@@ -1,16 +1,11 @@
 import * as T from 'three'
 import { assets, radialTexture } from '../render/Assets'
+import { project } from '../garage/Livery'
 import { config } from './VehicleConfig'
 
 import { subdivide, type Bodywork } from './Bodywork'
 type Part = { geometry: T.BufferGeometry, finish: string, wheel: number }
 const templates = new Map<string, Part[]>()
-const glass = new T.MeshStandardMaterial({
-  color: 0x334758, transparent: true, opacity: .68, roughness: .05, metalness: .9
-})
-const chrome = new T.MeshStandardMaterial({ color: 0xbac5d1, metalness: 1, roughness: .16 })
-const rubber = new T.MeshStandardMaterial({ color: 0x111111, roughness: .9 })
-const headlights = new T.MeshStandardMaterial({ emissive: 0xfff5df, emissiveIntensity: 4 })
 let shadow: T.Mesh | undefined
 
 export function contactShadow() {
@@ -20,7 +15,9 @@ export function contactShadow() {
     }))
     shadow.rotation.x = -Math.PI / 2
   }
-  return shadow.clone()
+  const mesh = shadow.clone()
+  mesh.material = (shadow.material as T.MeshBasicMaterial).clone()
+  return mesh
 }
 
 // Bake and subdivide each GLB template once. Only wheels share live buffers.
@@ -50,7 +47,7 @@ function parts(name: string) {
       const wheel = wheels ? (label.includes('Back') ? 2 : 0) + Number(position.getX(first) > 0) : -1
       let finish = node.material.name
       if (finish === 'Atlas') {
-        // The player's atlas uses four constant U coordinates for paint, glass, trim and metal.
+        // The GT atlas uses four constant U coordinates for paint, glass, trim and metal.
         const column = uv.getX(first)
         finish = column < .035 ? 'White' : column < .065 ? 'Windows' : column < .095 ? 'Black' : 'Grey'
       }
@@ -75,23 +72,23 @@ function parts(name: string) {
         part.scale(config.track / (2 * halfTrack), config.radius / radius, config.base / (front - rear))
         part.translate(0, -.29, 0)
       }
-      result.push({ geometry: wheel < 0 ? subdivide.modify(part) : part, finish, wheel })
+      let baked = wheel < 0 ? subdivide.modify(part) : part
+      if (finish === 'White') baked = project(baked)
+      result.push({ geometry: baked, finish, wheel })
     }
   })
   templates.set(name, result)
   return result
 }
 
-export function installSportsCar(body: T.Group, bodywork: Bodywork, wheels: T.Group[], opponent: boolean,
-  paint: T.MeshPhysicalMaterial, brake: T.MeshStandardMaterial) {
-  const template = parts(opponent ? 'sports_car_white' : 'sports_car')
+export function installSportsCar(body: T.Group, bodywork: Bodywork, wheels: T.Group[], white: boolean,
+  materials: Record<string,T.Material>) {
+  const template = parts(white ? 'sports_car_white' : 'sports_car')
   if (!template.length) return false
-  const materials: Record<string, T.Material> = {
-    White: paint, Windows: glass, Grey: chrome, Black: rubber,
-    Headlights: headlights, BrakeLight: brake, TailLights: brake
-  }
   for (const part of template) {
-    const mesh = new T.Mesh(part.geometry, materials[part.finish] ?? paint)
+    const finish = part.wheel >= 0 && part.finish === 'Grey' ? 'Rim' : part.finish
+    const material = part.wheel < 0 && finish === 'Black' ? materials.Grey : materials[finish]
+    const mesh = new T.Mesh(part.geometry, material)
     mesh.receiveShadow = mesh.castShadow = true
     const parent = part.wheel < 0 ? body : wheels[part.wheel]
     if (part.wheel < 0) bodywork.addPanel(mesh, true)

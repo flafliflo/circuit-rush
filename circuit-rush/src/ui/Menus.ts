@@ -58,7 +58,7 @@ export class Menus {
   home(record: number) {
     this.show('Circuit<br><em>Rush</em>', `<p>${this.settings.laps} Rd. &nbsp; / &nbsp; ${this.settings.bots + 1} Fahrzeuge &nbsp; / &nbsp; ${choices.difficulty[this.settings.difficulty]}</p>
   <label>Startreifen<select id="startTires">${this.tireChoices(this.settings.compound)}</select></label>
-  <button value="start">Rennen starten <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
+  <button value="start">Rennen starten <span>›</span></button><button value="garage">Garage <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
     this.root.oninput = e => { this.settings.compound = Number((e.target as HTMLSelectElement).value) }
   }
@@ -92,7 +92,7 @@ export class Menus {
       }).join('') + '</select></label>'
     }
     this.show('Optionen', html + `<label>Lautstärke<input id="volume" type="range" value="${s.volume}"></label>
-  <label>Autofarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><button value="home">Übernehmen</button>`)
+  <label>Serienfarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><button value="home">Übernehmen</button>`)
     this.root.oninput = e => {
       const el = e.target as HTMLInputElement
       Object.assign(s, { [el.id]: Number(el.value.replace('#', '0x')) })

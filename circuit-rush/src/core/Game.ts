@@ -23,9 +23,18 @@ import { assets } from '../render/Assets'
 import { createRenderer, Pipeline } from '../render/Pipeline'
 import { TireEffects } from '../render/TireEffects'
 
+import { Garage } from '../garage/Garage'
+import { botDesign, loadLibrary, stock } from '../garage/Design'
+
 type State = 'Loading' | 'MainMenu' | 'Paddock' | 'Grid' | 'Countdown' | 'Racing' | 'Finished'
-const colors = [0xff393f, 0x408dff, 0xffab12, 0xe7eff5, 0xa267ff, 0x04e3cf, 0xec5082]
+
+const botLiverySeed = 4711
+function playerDesign(color: number) {
+  const { slots, active } = loadLibrary()
+  return slots[active]?.design ?? stock('#' + color.toString(16).padStart(6,'0'))
+}
 export class Game {
+  private garage?: Garage
   private state: State = 'Loading'
   private selectingService = false
   private paused = false
@@ -98,6 +107,15 @@ export class Game {
   }
   private action(action: string) {
     this.paused = false; this.input.clear()
+    if (action === 'garage') {
+      this.menus.hide()
+      this.garage = new Garage(playerDesign(this.menus.settings.color), () => {
+        this.garage?.dispose()
+        this.garage = undefined
+        this.action('home')
+      })
+      return
+    }
     if (action.startsWith('service-') || action === 'leave') {
       const pit = this.player.car.pit
       if (action === 'leave') pit.serviced = true
@@ -143,8 +161,11 @@ export class Game {
     this.effects?.reset(s.quality)
     this.environment.quality(this.renderer, s.quality)
     this.resize()
+    const anisotropy = this.renderer.capabilities?.getMaxAnisotropy() ?? 1
     for (let i = 0; i <= s.bots; i++) {
-      const car = new Vehicle(this.world, this.track, i ? colors[i - 1] : s.color, i ? i - 1 : s.bots, i > 0, s.damage)
+      const design = i ? botDesign(botLiverySeed + this.menus.selected, i) : playerDesign(s.color)
+      const car = new Vehicle(this.world, this.track, parseInt(design.paint.slice(1),16),
+        i ? i - 1 : s.bots, i > 0, s.damage, design, anisotropy)
       this.cars.push(car); this.scene.add(car.model)
       this.bots.push(new BotDriver(car, this.line, i, s.difficulty))
       car.tires.mode = s.wear
@@ -224,6 +245,11 @@ export class Game {
     const seconds = Math.min(.1, (now - this.last) * .001)
     this.last = now
     const input = this.input, p = this.player, r = this.race
+    if (this.garage) {
+      this.garage.render(seconds)
+      input.clear()
+      return
+    }
     input.poll()
     if (input.pressed('Escape')) {
       if (this.paused) this.action('resume')

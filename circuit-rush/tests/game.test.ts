@@ -1,5 +1,6 @@
 import {it,expect,vi} from 'vitest'
 import R from '@dimforge/rapier3d-compat'
+import {preset, saveLibrary} from '../src/garage/Design'
 import {Game} from '../src/core/Game'
 import type {Vehicle} from '../src/vehicle/Vehicle'
 import type {RaceManager} from '../src/race/RaceManager'
@@ -28,6 +29,9 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
  vi.stubGlobal('document',{body:{prepend(){}},querySelector:()=>({}),createElement:()=>canvas,addEventListener(){}})
  vi.stubGlobal('innerWidth',1200);vi.stubGlobal('innerHeight',800);vi.stubGlobal('devicePixelRatio',1)
  vi.stubGlobal('navigator',{getGamepads:()=>[]})
+ const storage = new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>storage.get(key),setItem:(key:string,value:string)=>storage.set(key,value)})
+ saveLibrary({v:1,active:1,slots:[0,1].map(i=>({design:preset(i),preview:''}))})
  const game=new Game() as unknown as {
   action:(s:string)=>void,tick:()=>void,pause:()=>void,state:string,
   menus:{selected:number,root: {innerHTML:string,querySelector:()=>{value:string}}},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
@@ -39,6 +43,7 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
   game.action('start')
   expect(game.state).toBe('Paddock')
   expect(game.cars).toHaveLength(6)
+  expect(game.cars[0].color).toBe(parseInt(preset(1).paint.slice(1),16))
   step(60)
   const car=game.cars[0],z=car.pos.z
   press('KeyE');game.input.gas=1;step(60)

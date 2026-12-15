@@ -12,6 +12,18 @@ npm run dev
 
 Öffne die von Vite angezeigte lokale Adresse. Öffne im Hauptmenü **Strecke**. Jede Karte zeigt den Verlauf, die Länge und deine lokale Bestzeit. Wähle eine Karte und danach **Rennen starten**. Du stehst neben der Fahrertür auf dem letzten Startplatz. Drücke **E** und warte auf **LOS!**. Vor dem Start bleibt das Auto stehen.
 
+## Garage und Design-Editor
+
+Öffne im Hauptmenü **Garage**. Ziehe in der Vorschau, um die Kamera zu drehen. Mit dem Mausrad zoomst du. Unter **Lack** kannst du den Drehteller wieder starten.
+
+1. Wähle **Sport** oder **GT**, eine Grundfarbe und eine Lackart. Für **Chrom** eignen sich helle Farben. **Zweifarbig** aktiviert die Dachfarbe. Felgen, Felgen-Metallic, Zierteile und Scheibentönung lassen sich getrennt ändern.
+2. Unter **Vorlagen** ergänzen Rennstreifen, Seitennummer und Zweifarbig den Entwurf. Apex, Polar, Neon und Rosso ersetzen ihn durch ein Komplettdesign. **Bodykit** ändert Spoiler, Tieferlegung und Breite rein optisch.
+3. Füge unter **Ebenen** eine Form, einen Text, eine Startnummer oder ein eigenes Bild hinzu. PNG, JPEG und WebP werden auf höchstens 256 Pixel an der längsten Kante verkleinert. Wähle **Kamera** für die Ansicht und danach **Platzieren**. Ziehe auf dem Lack zur gewünschten Stelle. Für **Drehen** ziehst du waagrecht, für **Skalieren** senkrecht. Über die Regler kannst du feinjustieren.
+4. Wähle eine Ebene in der Liste. **Spiegeln** kopiert Seitenmotive auf die andere Seite und hält Beschriftungen lesbar. Mit **↑** legst du die Ebene weiter nach vorne, mit **↓** nach hinten. Du kannst Ebenen duplizieren oder löschen. **↶ Zurück** und **↷ Wiederholen** betreffen den Entwurf.
+5. **Speichern & aktivieren** übernimmt den Entwurf für das nächste Rennen und überschreibt den geladenen Platz. Für eine weitere Variante wähle **Sammlung → Als neues Design speichern**. Klicke auf ein Vorschaubild zum Laden und danach auf **Speichern & aktivieren**, um das Design zu wechseln. **Zurück** oben verlässt die Garage ohne automatisches Speichern.
+
+Die Sammlung liegt nur im lokalen Speicher dieses Browsers unter der aktuellen Spieladresse. Bei vollem Speicher kannst du ungenutzte Designs löschen. Ohne aktives Design gilt die Serienfarbe aus den Einstellungen. Im Rennen verformen sich Aufkleber mit dem Blech, der montierte Spoiler kann abreissen.
+
 ## Strecken
 
 | Strecke | Länge | Besonderheit |

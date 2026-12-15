@@ -1,3 +1,4 @@
+import type { Design } from '../garage/Design'
 import { PitStop } from './PitStop'
 import { Tires } from './Tires'
 import R from '@dimforge/rapier3d-compat'
@@ -49,9 +50,10 @@ export class Vehicle {
   steer = 0
   gas = 0
   resets = 0
-  constructor(public world: R.World, public track: Track, public color: number, slot: number, opponent = false, mode = DamageMode.Full) {
+  constructor(public world: R.World, public track: Track, public color: number, slot: number, opponent = false, mode = DamageMode.Full,
+    design?: Design, anisotropy = 1) {
     this.damage = new Damage(mode)
-    this.model = new CarModel(color, opponent, track.night)
+    this.model = new CarModel(color, opponent, track.night, design, undefined, anisotropy)
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setCanSleep(false).setAngularDamping(1.4).setCcdEnabled(true))
     // Mass properties are local to the collider, which sits below the body origin.
     const colliderHeight = -.09
