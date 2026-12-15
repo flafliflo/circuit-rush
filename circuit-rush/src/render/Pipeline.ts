@@ -1,3 +1,4 @@
+import type { Environment } from '../world/Environment'
 import * as T from 'three'
 import { CSM } from 'three/addons/csm/CSM.js'
 import { N8AOPostPass } from 'n8ao'
@@ -44,10 +45,10 @@ export class Pipeline {
   private previousFov = 0
 
   constructor(private scene: T.Scene, private camera: T.PerspectiveCamera,
-    private renderer: T.WebGLRenderer, readonly quality: number) {
+    private renderer: T.WebGLRenderer, readonly quality: number, environment: Environment) {
     configureTextures(renderer)
     renderer.toneMapping = quality ? T.NoToneMapping : T.ACESFilmicToneMapping
-    renderer.toneMappingExposure = .85
+    renderer.toneMappingExposure = environment.exposure
     if (!quality) return
     const composer = this.composer = new EffectComposer(renderer, { frameBufferType: T.HalfFloatType })
     composer.addPass(new RenderPass(scene, camera))
@@ -62,12 +63,12 @@ export class Pipeline {
       const shadows = this.shadows = new CSM({
         parent: scene, camera, cascades: graphics.cascades, maxFar: graphics.shadowDistance,
         mode: 'practical', shadowMapSize: graphics.shadowSize, shadowBias: graphics.shadowBias,
-        lightDirection: new T.Vector3().copy(graphics.sun).negate().normalize(),
-        lightIntensity: graphics.sunIntensity
+        lightDirection: environment.direction.clone().negate().normalize(),
+        lightIntensity: environment.sun.intensity
       })
       shadows.fade = true
       for (const light of shadows.lights) {
-        light.color.setHex(0xffefcf)
+        light.color.copy(environment.sun.color)
         light.shadow.normalBias = graphics.shadowNormalBias
       }
     }

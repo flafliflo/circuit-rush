@@ -1,0 +1,72 @@
+import type { TrackDefinition } from './types'
+
+export const alpenring: TrackDefinition = {
+  id: 'alpenring',
+  name: 'Alpenring',
+  theme: 'Alpen · Nachmittag',
+  width: 14,
+  startT: 0,
+  widthOverrides: [],
+  gravel: [
+    { from: 0.099, to: 0.112, side: 'right', depth: 30 },
+    { from: 0.118, to: 0.166, side: 'right', depth: 35 },
+    { from: 0.183, to: 0.216, side: 'left', depth: 30 },
+    { from: 0.243, to: 0.245, side: 'right', depth: 30 },
+    { from: 0.296, to: 0.312, side: 'right', depth: 30 },
+    { from: 0.32, to: 0.382, side: 'right', depth: 30 },
+    { from: 0.388, to: 0.423, side: 'right', depth: 30 },
+    { from: 0.458, to: 0.49, side: 'left', depth: 30 },
+    { from: 0.507, to: 0.517, side: 'left', depth: 30 },
+    { from: 0.525, to: 0.539, side: 'left', depth: 30 },
+    { from: 0.575, to: 0.644, side: 'right', depth: 30 },
+    { from: 0.678, to: 0.757, side: 'right', depth: 30 },
+    { from: 0.769, to: 0.778, side: 'left', depth: 30 },
+    { from: 0.79, to: 0.801, side: 'left', depth: 30 },
+    { from: 0.815, to: 0.827, side: 'right', depth: 30 },
+    { from: 0.856, to: 0.927, side: 'right', depth: 40 }
+  ],
+  asphaltRunoff: [],
+  walls: [],
+  bankedCorners: [
+    { from: 0.098, to: 0.168, degrees: -3 },
+    { from: 0.18, to: 0.218, degrees: 2 },
+    { from: 0.295, to: 0.425, degrees: -3 },
+    { from: 0.46, to: 0.54, degrees: 3 },
+    { from: 0.575, to: 0.644, degrees: -3 },
+    { from: 0.678, to: 0.757, degrees: -3 },
+    { from: 0.767, to: 0.805, degrees: 3 },
+    { from: 0.85, to: 0.93, degrees: -3 }
+  ],
+  cornerGrip: [{ from: .28, to: .38, limit: 1.38 }],
+  chicanes: [],
+  overtaking: [
+    { from: 0.93, to: 0.08 },
+    { from: 0.25, to: 0.295 },
+    { from: 0.42, to: 0.46 }
+  ],
+  pitLane: { entryT: 0.99, boxT: 0, exitT: 0.06, side: 'left' },
+  points: [
+    [-235, 0, 0],
+    [-235, 0, 175],
+    [-215, 1, 235],
+    [-145, 3, 250],
+    [-60, 5, 205],
+    [40, 3, 235],
+    [156, 1, 250],
+    [230, 0, 215],
+    [244, -1, 145],
+    [202, -2, 110],
+    [76, -3, 104],
+    [38, -3, 67],
+    [80, -2, 25],
+    [200, 0, -18],
+    [235, 2, -89],
+    [178, 4, -205],
+    [82, 5, -222],
+    [10, 3, -176],
+    [-65, 1, -213],
+    [-161, 0, -228],
+    [-222, 0, -185],
+    [-235, 0, -118]
+  ]
+}

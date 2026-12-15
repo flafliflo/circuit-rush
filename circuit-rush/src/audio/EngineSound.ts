@@ -1,3 +1,4 @@
+import { Surface } from '../world/Track'
 import type {Vehicle} from '../vehicle/Vehicle'
 import {Vector3} from 'three'
 
@@ -23,6 +24,10 @@ export class EngineSound {
  private ctx?:AudioContext
  private master!:GainNode
  private motors:Motor[]=[]
+ private crunch!: GainNode
+ private rumble!: GainNode
+ private strike!: GainNode
+ private nextStrike = 0
  private squeal!:GainNode
  private distances=new Float32Array(8)
  private d=new Vector3()
@@ -37,6 +42,23 @@ export class EngineSound {
   for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
   const src=ctx.createBufferSource();src.loop=true;src.buffer=buffer
   const band=ctx.createBiquadFilter();band.type='bandpass';band.frequency.value=1550;band.Q.value=5
+  const roadSound = (source: AudioNode) => {
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(gain).connect(this.master)
+    return gain
+  }
+  const gravel = ctx.createBiquadFilter()
+  gravel.type = 'lowpass'
+  gravel.frequency.value = 1100
+  src.connect(gravel)
+  this.crunch = roadSound(gravel)
+  this.strike = roadSound(src)
+  const curb = ctx.createOscillator()
+  curb.type = 'sawtooth'
+  curb.frequency.value = 20
+  this.rumble = roadSound(curb)
+  curb.start()
   this.squeal=ctx.createGain();this.squeal.gain.value=0
   src.connect(band).connect(this.squeal).connect(this.master);src.start()
  }
@@ -68,6 +90,16 @@ export class EngineSound {
     this.d.subVectors(v.pos,p.pos)
     m.pan.positionX.value=-this.d.dot(p.left);m.pan.positionZ.value=-this.d.dot(p.forward)
    }
+  }
+  const volumeBySpeed = Math.min(1, p.speed / 24)
+  const gravel = p.surface.includes(Surface.Gravel)
+  const curb = p.surface.includes(Surface.Curb) || p.surface.includes(Surface.Sausage)
+  this.crunch.gain.setTargetAtTime(gravel ? volumeBySpeed * .85 : 0, t, .04)
+  this.rumble.gain.setTargetAtTime(curb ? volumeBySpeed * .2 : 0, t, .02)
+  if (gravel && p.speed > 4 && t > this.nextStrike) {
+    this.nextStrike = t + .14 + Math.random() * .6
+    this.strike.gain.setValueAtTime(.4 * volumeBySpeed, t)
+    this.strike.gain.exponentialRampToValueAtTime(.001, t + .045)
   }
   this.squeal.gain.setTargetAtTime(Math.min(.55,Math.max(0,p.slip-1.6)*.085),t,.03)
   if(p.impact>1.25&&t-this.lastHit>.22){this.lastHit=t;this.beep(145,true)}

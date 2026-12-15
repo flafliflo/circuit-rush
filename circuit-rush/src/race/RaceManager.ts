@@ -1,3 +1,4 @@
+import { wrap } from '../world/Track'
 import {Checkpoints} from './Checkpoints'
 
 export class Racer extends Checkpoints {
@@ -17,8 +18,8 @@ export class RaceManager {
  countdown=3
  drivers:Racer[]
  order:Racer[]
- constructor(public laps:number,starts:number[],public length:number){
-  this.drivers=starts.map((t,i)=>new Racer(i,['Du','Mila','Leon','Noah','Emil','Lina','Alex','Jule'][i],t))
+ constructor(public laps:number,starts:number[],public length:number, public startT = 0){
+  this.drivers=starts.map((t,i)=>new Racer(i,['Du','Mila','Leon','Noah','Emil','Lina','Alex','Jule'][i],wrap(t - startT)))
   this.order=this.drivers.slice()
   this.rank()
  }
@@ -30,7 +31,7 @@ export class RaceManager {
  sample(id:number,t:number,dot:number,dt:number){
   const r=this.drivers[id]
   if(isFinite(r.finish))return
-  if(r.update(t,dot,dt)){
+  if(r.update(wrap(t - this.startT),dot,dt)){
    const lap=this.time-r.lapStart
    r.times.push(lap)
    r.best=Math.min(r.best,lap)

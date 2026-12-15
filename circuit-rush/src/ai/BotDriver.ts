@@ -2,10 +2,15 @@ import { Vector3 } from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { Vehicle } from '../vehicle/Vehicle'
 import { config, steeringLimit } from '../vehicle/VehicleConfig'
-import { clamp } from '../world/Track'
+import { clamp, inside, Surface } from '../world/Track'
 import { RacingLine } from './RacingLine'
 import { personality } from './BotPersonality'
 import { dt } from '../core/Time'
+
+const passAdvantage = 5
+const followSeconds = .32
+const reactionSeconds = .28
+const gravelSpeed = 8
 
 export function pursuit(sin: number, distance: number) {
   return Math.atan(2 * config.base * sin / distance)
@@ -34,15 +39,19 @@ export class BotDriver {
       if (ahead < -5 || ahead > config.passDistance + 5) this.passing = null
       else return this.passOffset
     }
+    let passingZone = false
+    for (const zone of line.track.definition.overtaking) if (inside(car.t, zone)) passingZone = true
+    if (!passingZone) return 0
+    const margin = line.track.width(car.t) / 2 - 1
     if (line.speeds[line.index(car.t)] < config.top * config.straightRatio) return 0
     this.ray.dir = car.forward
     const hit = car.world.castRay(this.ray, config.passDistance, true,
       R.QueryFilterFlags.ONLY_DYNAMIC, 0xffff0002, undefined, car.body)
     const rival = hit?.collider.parent()
-    if (!rival || car.signed <= car.forward.dot(rival.linvel())) return 0
+    if (!rival || car.signed - passAdvantage <= car.forward.dot(rival.linvel())) return 0
     const lane = line.track.lateralOffset(rival.translation(), car.t)
-    const freeLeft = !isFinite(left) && lane + config.passOffset < 6
-    const freeRight = !isFinite(right) && lane - config.passOffset > -6
+    const freeLeft = !isFinite(left) && lane + config.passOffset < margin
+    const freeRight = !isFinite(right) && lane - config.passOffset > -margin
     if (!freeLeft && !freeRight) return 0
     this.passing = rival
     this.passOffset = freeLeft && (!freeRight || lane < 0) ? config.passOffset : -config.passOffset
@@ -53,6 +62,7 @@ export class BotDriver {
   private mistake = -1
   constructor(public car: Vehicle, public line: RacingLine, public id: number, difficulty = 1) {
     this.traits = personality(id, difficulty)
+    line.traffic.push(car)
     this.lastT = car.t
   }
   private sense(angle: number) {
@@ -74,15 +84,35 @@ export class BotDriver {
     const center = this.sense(0), left = this.sense(.262), right = this.sense(-.262)
     const free = Math.max(left, right), side = left === right ? (line.track.lateralOffset(car.pos, t) > 0 ? -1 : 1) : left > right ? 1 : -1
     const pass = this.planPass(left, right)
-    const desired = pass || (isFinite(center) && free > center ? side * 3.8 : 0)
+    // Hold parallel lanes while side by side. Yield to a car already ahead
+    // before the two trajectories converge at turn-in.
+    let desired = pass, follow = Infinity
+    for (const rival of line.traffic) {
+      if (rival === car) continue
+      const gap = (rival.t - t - Math.round(rival.t - t)) * line.track.length
+      this.dir.copy(rival.pos).sub(car.pos)
+      if (gap < -5 || gap > 12 + v * .55 || this.dir.lengthSq() > 1600) continue
+      const lateral = this.dir.dot(car.left)
+      if (gap < 5 && Math.abs(lateral) < 7) {
+        desired = (lateral > 0 ? -1 : 1) * 2.4
+        if (gap > 0) follow = Math.min(follow, Math.max(6, rival.speed - 3))
+      } else if (gap >= 5 && !pass && Math.abs(line.track.lateralOffset(rival.pos, rival.t)) < line.track.width(rival.t) / 2) {
+        follow = Math.min(follow, Math.max(4, rival.speed + (gap - 8 - v * followSeconds) * 1.5))
+      }
+    }
+    if (!desired && isFinite(center) && free > center && !isFinite(follow)) desired = side * 3.2
     this.avoidance += (desired - this.avoidance) * dt * (desired ? 5 : 1.2)
-    const noise = .8 * Math.sin(this.clock * .68 + this.id * 4)
-    const offset = clamp(line.offsets[line.index(look)] + this.avoidance + noise, -5.6, 5.6)
+    const noise = .35 * Math.sin(this.clock * .68 + this.id * 4)
+    const margin = line.track.width(look) / 2 - 1.4
+    const gravel = car.surface.includes(Surface.Gravel)
+    const offset = gravel ? 0 : clamp(line.offsets[line.index(look)] + this.avoidance + noise, -margin, margin)
     line.track.offset(look, offset, this.target).sub(car.pos).normalize()
     const steer = pursuit(car.left.dot(this.target), distance) / steeringLimit(v)
-    let speed = finished ? 12 : line.speeds[line.index(t + v * .22 / line.track.length)] * traits.skill
+    let speed = finished ? 12 : line.speeds[line.index(t + v * reactionSeconds / line.track.length)] * traits.skill
     if (Math.abs(t - this.mistake) < .006) speed += 4
-    if (center < 6 || isFinite(center) && free <= center) speed = Math.min(speed, v - 5 + traits.aggression)
+    if (center < 3 || isFinite(center) && free <= center) speed = Math.min(speed, v - 5 + traits.aggression)
+    speed = Math.min(speed, follow)
+    if (gravel) speed = Math.min(speed, gravelSpeed)
     const pedal = this.pi.update(speed - v)
     if (this.stuck > 2 && this.stuck < 3.5) car.control(-steer, 0, 1, false, 1, true)
     else car.control(steer, Math.max(0, pedal), Math.max(0, -pedal), false, traits.power * (rubber ? 1 + clamp(gap / 100) * .03 : 1))

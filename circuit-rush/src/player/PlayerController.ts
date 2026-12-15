@@ -15,11 +15,13 @@ export class PlayerController {
   }
   locate() {
     this.door.copy(this.car.pos).addScaledVector(this.car.left, 1.64)
-    if (Math.abs(this.car.track.lateralOffset(this.door, this.car.t)) > 14.4)
+    const { track, t } = this.car
+    let offset = track.lateralOffset(this.door, t)
+    if (Math.abs(offset) > track.barrier(t, offset) - .65) {
       this.door.addScaledVector(this.car.left, -3.28)
-    const track = this.car.track
-    this.door.y = track.pointAt(this.car.t, this.actor.move).y + .96
-      + track.lateralOffset(this.door, this.car.t) * track.slope(this.car.t)
+      offset = track.lateralOffset(this.door, t)
+    }
+    this.door.y = track.offset(t, offset, this.actor.move).y + .96
   }
   get near() { return this.actor.pos.distanceToSquared(this.door) < 6.25 }
   exit() {

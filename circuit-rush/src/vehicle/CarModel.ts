@@ -3,6 +3,7 @@ import { box, paint } from '../world/TrackBuilder'
 import { config } from './VehicleConfig'
 import { assets } from '../render/Assets'
 import { contactShadow, installSportsCar } from './SportsCar'
+const headlight = new T.MeshStandardMaterial({ emissive: 0xfff5df, emissiveIntensity: 5 })
 const tyre = new T.CylinderGeometry(config.radius, config.radius, .28, 24).rotateZ(Math.PI / 2)
 const rim = new T.CylinderGeometry(.215, .215, .29, 16).rotateZ(Math.PI / 2)
 export class CarModel extends T.Group {
@@ -28,8 +29,14 @@ export class CarModel extends T.Group {
     this.removeFromParent()
   }
 
-  constructor(color: number, opponent = false) {
+  constructor(color: number, opponent = false, night = false) {
     super()
+    if (night && !opponent) {
+      const beam = new T.SpotLight(0xfff6dc, 1700, 95, .47, .55)
+      beam.position.set(0, .2, 2.2)
+      beam.target.position.set(0, -1, 20)
+      this.add(beam, beam.target)
+    }
     this.lacquer = new T.MeshPhysicalMaterial({
       color, clearcoat: 1, clearcoatRoughness: .03, metalness: .75, roughness: .35
     })
@@ -59,7 +66,8 @@ export class CarModel extends T.Group {
     for (const s of [-1, 1]) {
       box(this, dark, .63 * s, .44, -1.85, .06, .32, .17)
       box(this, color, .98 * s, .39, .56, .23, .12, .17)
-      box(this, 0xd6faff, .65 * s, .12, 2.092, .46, .08, .035)
+      const lamp = box(this, 0xd6faff, .65 * s, .12, 2.092, .46, .08, .035)
+      if (night) lamp.material = headlight
       this.lights.push(box(this, 0xff202e, .59 * s, .04, -2.125, .53, .08, .04))
       box(this, 0x92949b, .66 * s, -.17, -2.13, .22, .09, .09)
       box(this, dark, .16 * s, .293, 1.4, .11, .018, 1.27).rotation.x = .08

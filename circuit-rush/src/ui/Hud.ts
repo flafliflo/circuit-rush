@@ -1,3 +1,4 @@
+import { MapProjection } from './MapProjection'
 import {Track} from '../world/Track'
 import {Vehicle} from '../vehicle/Vehicle'
 import {RaceManager} from '../race/RaceManager'
@@ -16,7 +17,9 @@ export class Hud {
  private pos=-1
  private round=-1
  private lastRace?:RaceManager
+ private projection: MapProjection
  constructor(track:Track){
+  const view = this.projection = new MapProjection(track)
   this.root.innerHTML=`<div class="score panel"><small>Position</small><b></b><small>Runde</small><b></b></div>
    <div class="times panel"></div><div class="hint"></div><strong></strong>
    <div class="meter panel"><svg viewBox="0 0 200 148">
@@ -25,7 +28,7 @@ export class Hud {
   this.needle=this.root.querySelector('#needle')!
   this.revs=this.root.querySelector('progress')!
   this.map.width=this.map.height=320
-  for(const p of track.samples)this.route.lineTo(160-p.x*.54,160-p.z*.54)
+  for(const p of track.samples)this.route.lineTo(view.x(p.x),view.y(p.z))
   this.route.closePath()
   this.root.append(this.map)
   document.body.append(this.root)
@@ -63,7 +66,7 @@ export class Hud {
   ctx.lineWidth=6;ctx.strokeStyle='#fff';ctx.stroke(this.route)
   for(let i=cars.length-1;i>=0;i--){
    const car=cars[i]
-   ctx.beginPath();ctx.arc(160-car.pos.x*.54,160-car.pos.z*.54,i?7:11,0,Math.PI*2)
+   ctx.beginPath();ctx.arc(this.projection.x(car.pos.x),this.projection.y(car.pos.z),i?7:11,0,Math.PI*2)
    ctx.strokeStyle=i?'#101722':'white';ctx.lineWidth=3;ctx.stroke()
    ctx.fillStyle=this.colors.get(car.color)!
    ctx.fill()

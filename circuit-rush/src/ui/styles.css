@@ -43,3 +43,8 @@ section footer{color:#ccd7e3;letter-spacing:1.5px}
 .meter span{display:inline-block;min-width:1.7em}
 .hint{white-space:nowrap}
 @media(max-width:800px){main{background:linear-gradient(100deg,#08111df5,#071120a6 55%,transparent)}.times{font-size:12px;min-width:125px}.panel,.hint{padding:7px 11px}.hint{font-size:13px}.score b{font-size:24px}}
+.course{display:flex;align-items:center;gap:18px;padding:8px 16px;line-height:1.2}
+.course svg{width:64px;flex-shrink:0}
+.course sub{font-size:13px;font-weight:500;vertical-align:baseline}
+.course[aria-pressed=false]:not(:hover):not(:focus-visible){background:#172331;color:white;border-color:#62788c}
+.course[aria-pressed=true]{color:#08101b;background:var(--lime);border-color:var(--lime)}

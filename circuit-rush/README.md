@@ -1,6 +1,6 @@
 # Circuit Rush
 
-Fahre auf dem Alpenring gegen bis zu sieben Computergegner. Die Vorgabe sind drei Runden gegen fünf Gegner auf der mittleren Stufe.
+Fahre auf sieben Strecken gegen bis zu sieben Computergegner. Die Vorgabe sind drei Runden gegen fünf Gegner auf der mittleren Stufe.
 
 ## Start unter Windows
 
@@ -10,7 +10,19 @@ Fahre auf dem Alpenring gegen bis zu sieben Computergegner. Die Vorgabe sind dre
 npm run dev
 ```
 
-Öffne die von Vite angezeigte lokale Adresse. Wähle **Rennen starten**. Du stehst neben der Fahrertür auf dem letzten Startplatz. Drücke **E** und warte auf **LOS!**. Vor dem Start bleibt das Auto stehen.
+Öffne die von Vite angezeigte lokale Adresse. Öffne im Hauptmenü **Strecke**. Jede Karte zeigt den Verlauf, die Länge und deine lokale Bestzeit. Wähle eine Karte und danach **Rennen starten**. Du stehst neben der Fahrertür auf dem letzten Startplatz. Drücke **E** und warte auf **LOS!**. Vor dem Start bleibt das Auto stehen.
+
+## Strecken
+
+| Strecke | Länge | Besonderheit |
+| --- | ---: | --- |
+| Alpenring | 2,065 km | Kurvenreiche Hausstrecke in den Alpen |
+| Aurelia Speedbowl | 5,370 km | Lange Geraden und schnelle Schikanen im Abendlicht |
+| Porto Lumen | 3,419 km | Hafen bei Nacht, Mauern und Asphalt-Auslauf |
+| Kesselgrat Bergring | 3,262 km | 64 Höhenmeter und überhöhtes Karussell |
+| Hollowmere Park | 3,574 km | Grüne Hügel und eine Bergab-Bremszone |
+| Mirage Flats | 3,949 km | Nachtfahrt zwischen Dünen und Flutlicht |
+| Cala Serena | 2,703 km | Küstenstraße mit Meerblick bei Sonnenuntergang |
 
 ## Steuerung
 
@@ -29,7 +41,7 @@ npm run dev
 | Auto auf die Strecke setzen | R | Back |
 | Pause und Fortsetzen | Esc | Start |
 
-Während du aussteigst, läuft das Rennen weiter. Passiere die acht Sektoren in der richtigen Reihenfolge. Die persönliche Bestzeit bleibt im lokalen Browserspeicher. Unter **Einstellungen** kannst du Runden, Gegnerzahl, Schwierigkeit, Aufholhilfe, Grafik, Lautstärke und Wagenfarbe wählen.
+Während du aussteigst, läuft das Rennen weiter. Passiere die acht Sektoren in der richtigen Reihenfolge. Die persönliche Bestzeit bleibt für jede Strecke separat im lokalen Browserspeicher. Unter **Einstellungen** kannst du Runden, Gegnerzahl, Schwierigkeit, Aufholhilfe, Grafik, Lautstärke und Wagenfarbe wählen.
 
 ## Fahrgefühl und Grafik
 

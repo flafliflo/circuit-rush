@@ -1,7 +1,7 @@
 import {registerHooks,stripTypeScriptTypes} from 'node:module'
 import {readFileSync} from 'node:fs'
 registerHooks({
- resolve(id,ctx,next){return next(id.startsWith('.')&&!id.endsWith('.js')?id+'.ts':id,ctx)},
+ resolve(id,ctx,next){return next(id.startsWith('.')&&!id.endsWith('.js')?id+(id.endsWith('/tracks')?'/index.ts':'.ts'):id,ctx)},
  load(url,ctx,next){if(!url.endsWith('.ts'))return next(url,ctx)
  return {format:'module',shortCircuit:true,source:stripTypeScriptTypes(readFileSync(new URL(url),'utf8'),{mode:'transform'})}}
 })

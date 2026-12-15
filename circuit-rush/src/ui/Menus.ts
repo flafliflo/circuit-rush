@@ -1,3 +1,22 @@
+import { tracks } from '../tracks'
+import { Track } from '../world/Track'
+import { MapProjection } from './MapProjection'
+export const recordKey = (id: string) => 'circuit-rush.' + id + '.v1'
+export function bestTime(id: string) {
+  try { return Number(localStorage.getItem(recordKey(id))) || Infinity } catch { return Infinity }
+}
+const previews = tracks.map(definition => {
+  const track = new Track(definition)
+  const view = new MapProjection(track)
+  const path = track.samples.filter((_, i) => i % 5 === 0)
+    .map(p => Math.round(view.x(p.x)) + ',' + Math.round(view.y(p.z))).join(' ')
+  const length = (track.length / 1000).toFixed(3).replace('.', ',') + ' km'
+  const start = track.pointAt(definition.startT)
+  const svg = `<svg viewBox="0 0 320 320" aria-hidden="true">
+    <polygon points="${path}" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="${view.x(start.x)}" cy="${view.y(start.z)}" r="14" fill="#fa5f3c"/></svg>`
+  return { length, svg }
+})
 import { RaceManager } from '../race/RaceManager'
 export const format = (s: number) => !isFinite(s) ? '–:––,––' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + String(Math.floor(s * 100) % 100).padStart(2, '0')
 export const defaults = { laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
@@ -8,12 +27,18 @@ const choices = {
 }
 const labels = { laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
 export class Menus {
+  selected = 0
   root = document.querySelector('main')!
   settings = { ...defaults }
   constructor(public action: (name: string) => void) {
     this.root.onclick = e => {
       const key = (e.target as HTMLElement).closest('button')?.value
-      if (key === 'options') this.options()
+      if (key === 'tracks') this.trackList()
+      else if (key?.startsWith('track-')) {
+        this.selected = Number(key.slice(6))
+        this.action('home')
+      }
+      else if (key === 'options') this.options()
       else if (key === 'help') this.help()
       else if (key) this.action(key)
     }
@@ -22,12 +47,21 @@ export class Menus {
   show(title: string, content: string) {
     if (document.pointerLockElement) document.exitPointerLock()
     this.root.hidden = false
-    this.root.innerHTML = '<section><small>ALPENRING &nbsp; / &nbsp; 2,065 KM</small><h1>' + title + '</h1>' + content + '</section>'
+    this.root.innerHTML = '<section><small>' + tracks[this.selected].name + ' &nbsp; / &nbsp; ' + previews[this.selected].length + '</small><h1>' + title + '</h1>' + content + '</section>'
   }
   home(record: number) {
     this.show('Circuit<br><em>Rush</em>', `<p>${this.settings.laps} Rd. &nbsp; / &nbsp; ${this.settings.bots + 1} Fahrzeuge &nbsp; / &nbsp; ${choices.difficulty[this.settings.difficulty]}</p>
-  <button value="start">Rennen starten <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
+  <button value="start">Rennen starten <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
+  }
+  trackList() {
+    const cards = tracks.map(({ id, name, theme }, index) => {
+      const { length, svg } = previews[index]
+      return `<button class="course" value="track-${index}" aria-pressed="${index === this.selected}">
+        ${svg}<div>${name}<br><sub>${theme} · ${length}<br>Bestzeit ${format(bestTime(id))}</sub></div>
+      </button>`
+    })
+    this.show('Strecke', cards.join('') + '<button value="home">Zurück</button>')
   }
   options() {
     const s = this.settings

@@ -1,12 +1,22 @@
 import R from '@dimforge/rapier3d-compat'
 import { Vector3 as V, Quaternion } from 'three'
-import { Track, clamp } from '../world/Track'
+import { Track, clamp, Surface } from '../world/Track'
 import { CarModel } from './CarModel'
 import { Drivetrain } from './Drivetrain'
 import { config, steeringLimit } from './VehicleConfig'
 import { dt } from '../core/Time'
 import { counterSteer, rampSteering, sideStiffness, smootherstep, targetYaw } from './Handling'
 const up = new V(0, 1, 0), zero = new V()
+// Indexed by Surface. Runoff uses the same compound as the racing surface.
+const gripScale = [1, .45, .55, .85, .6, 1]
+const stiffnessScale = [1, .4, .35, .9, .6, 1]
+const rolling = [.015, .08, .4, .02, .05, .015]
+const wheelLoad = config.mass * 9.81 / 4
+const sinkDepth = .05, sinkTime = .5, gravelDamping = .45
+// Braking adds about 0.5 g to the 0.4 g gravel resistance.
+const gravelBrake = .46
+const ploughDrag = .004, ploughSpeed = 3
+const ripple = .015, frequency = 20
 export class Vehicle {
   body: R.RigidBody
   controller: R.DynamicRayCastVehicleController
@@ -31,7 +41,7 @@ export class Vehicle {
   gas = 0
   resets = 0
   constructor(public world: R.World, public track: Track, public color: number, slot: number, opponent = false) {
-    this.model = new CarModel(color, opponent)
+    this.model = new CarModel(color, opponent, track.night)
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setCanSleep(false).setAngularDamping(1.4).setCcdEnabled(true))
     // Mass properties are local to the collider, which sits below the body origin.
     const colliderHeight = -.09
@@ -66,18 +76,23 @@ export class Vehicle {
     this.body.resetForces(true); this.body.resetTorques(true)
     this.speed = this.signed = this.roof = this.stuck = this.steer = this.drive.hold = 0
     this.axis = this.gas = this.drive.shift = this.grounded = 0
+    this.sink.fill(0)
+    this.surface.fill(0)
     this.recovery = 1
     this.drive.gear = 1; this.t = t; this.resets++
     this.sync(); this.render(1)
   }
   private axis = 0
   private recovery = 1
+  private roadDir = new V()
   private normal = new V()
   private suspension = new Float64Array(4)
   private wheelSpin = new Float64Array(4)
   readonly contacts = Array.from({ length: 4 }, () => new V())
   readonly skidding = new Float32Array(4)
   readonly surface = new Uint8Array(4)
+  private sink = new Float64Array(4)
+  private phase = 0
   grounded = 0
   braking = false
 
@@ -130,20 +145,31 @@ export class Vehicle {
       this.steer += (clamp(steer) * limit - this.steer) * dt * config.botSteerRate
     }
 
-    const offRoad = Math.abs(this.track.lateralOffset(this.pos, this.t)) > 7
-    const resistance = config.drag * speed + (this.grounded ? config.rolling + (offRoad ? config.offDrag : 0) : 0)
+    this.phase = (this.phase + dt * frequency) % 1
+    let resistance = config.drag * speed
     const down = this.grounded ? config.mass * config.downforce * Math.min(1, speed / config.aeroSpeed) ** 2 : 0
-    body.addForce(this.temp.copy(this.velocity).multiplyScalar(-resistance).addScaledVector(up, -down), true)
     const holding = !this.drive.force && speed < config.holdSpeed
     const maxBrake = config.brake * dt
     for (let index = 0; index < 4; index++) {
       const rear = index >= 2
       const wheel = this.model.wheels[index]
       const turn = rear ? 0 : this.steer
-      const offset = this.grounded & (1 << index) ? this.track.lateralOffset(this.contacts[index], this.t) : 0
-      const off = Math.abs(offset) > 7
-      const gravel = off && this.track.gravel(this.t, offset)
-      this.surface[index] = gravel ? 2 : Number(off)
+      const grounded = this.grounded & (1 << index)
+      const contact = this.contacts[index]
+      // Project from the chassis sample, accounting for wheelbase and yaw.
+      const t = this.t + this.temp.copy(contact).sub(this.pos).dot(this.track.tangentAt(this.t, this.roadDir)) / this.track.length
+      const surface = this.surface[index] = grounded
+        ? this.track.surfaceAt(t, this.track.lateralOffset(contact, t)) : Surface.Asphalt
+      const gravel = surface === Surface.Gravel
+      const curb = surface === Surface.Curb || surface === Surface.Sausage
+      const sink = this.sink[index] = clamp(this.sink[index] + (gravel ? dt : -dt) / sinkTime, 0, 1)
+      const vibration = curb ? ripple * Math.sin(this.phase * Math.PI * 2) * Math.min(1, speed / 3) : 0
+      controller.setWheelSuspensionRestLength(index, config.rest - sink * sinkDepth + vibration)
+      controller.setWheelSuspensionCompression(index, config.compression * (1 + sink * gravelDamping))
+      controller.setWheelSuspensionRelaxation(index, config.relaxation * (1 + sink * gravelDamping))
+      // Convert rolling force to a coefficient against velocity, finite at rest.
+      if (grounded) resistance += wheelLoad * rolling[surface] / Math.max(speed, gravel ? ploughSpeed : 1)
+        + (gravel ? ploughDrag * speed : 0)
       // Resolve velocity at the wheel (v + yaw × offset) in its steered frame.
       const across = lateral + yaw * wheel.position.z
       const along = this.signed - yaw * wheel.position.x
@@ -156,23 +182,25 @@ export class Vehicle {
       // Rapier derives spin from road speed. Include transverse scrub in combined slip.
       const slip = Math.hypot(Math.abs(tread) - Math.abs(longitudinal), transverse) / Math.max(5, speed)
       const traction = 1 - clamp((slip - config.tractionLimit) / config.tractionRange, 0, .7)
-      const engine = rear && !hand ? this.drive.force * power * (gravel ? config.gravel : off ? config.grass : 1) * traction / 2 : 0
+      const engine = rear && !hand ? this.drive.force * power * (gravel ? config.gravel : surface === Surface.Grass ? config.grass : 1) * traction / 2 : 0
       let impulse = this.drive.brake * (rear ? 1 - config.bias : config.bias) / 2
       if (slip > config.absLimit) impulse *= config.absPower
       // Each rear tire contributes its own engine-braking impulse.
-      if (rear && !this.drive.force) impulse = Math.max(impulse, maxBrake * config.engineBrake)
+      if (rear && !this.drive.force && !gravel) impulse = Math.max(impulse, maxBrake * config.engineBrake)
       if (rear && hand) impulse = Math.max(impulse, maxBrake * config.handBrake / 2)
+      if (gravel) impulse *= gravelBrake
       if (holding) impulse = maxBrake / 4
-      const grip = gravel ? .8 : off ? 1.1 : rear ? config.rearGrip : config.frontGrip
+      const grip = gripScale[surface] * (rear ? config.rearGrip : config.frontGrip)
       const side = rear ? Math.min(slide ? config.slideSide : 1, 1 - drift * (1 - config.driftSide)) : 1
       controller.setWheelSteering(index, turn)
       controller.setWheelEngineForce(index, engine)
       controller.setWheelBrake(index, impulse)
       controller.setWheelFrictionSlip(index, rear ? grip * (1 - drift * (1 - config.driftGrip)) : grip)
-      controller.setWheelSideFrictionStiffness(index, sideStiffness(alpha) * side)
+      controller.setWheelSideFrictionStiffness(index, sideStiffness(alpha) * side * stiffnessScale[surface])
       this.skidding[index] = rear && hand ? 1 : slip
       wheel.rotation.set(rotation, turn, 0, 'YXZ')
     }
+    body.addForce(this.temp.copy(this.velocity).multiplyScalar(-resistance).addScaledVector(up, -down), true)
     controller.updateVehicle(dt, R.QueryFilterFlags.ONLY_FIXED)
     this.grounded = 0
     for (let index = 0; index < 4; index++) {

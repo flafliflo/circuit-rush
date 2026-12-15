@@ -1,35 +1,40 @@
 import { CatmullRomCurve3, Vector3 as V } from 'three'
-import { graphics } from '../render/GraphicsConfig'
+import { tracks, type TrackDefinition } from '../tracks'
+import type { Range, Zone } from '../tracks/types'
+
+export enum Surface { Asphalt, Grass, Gravel, Curb, Sausage, Runoff }
+export const curbWidth = 1
+const transition = 18, bankRamp = 85
+export function inside(t: number, range: Range) {
+  return range.from <= range.to ? t >= range.from && t < range.to : t >= range.from || t < range.to
+}
+function matches(side: string, d: number) {
+  return side === 'both' || side === (d > 0 ? 'left' : 'right')
+}
+function depthAt(zones: Zone[], t: number, d: number) {
+  for (let i = 0; i < zones.length; i++) {
+    const zone = zones[i]
+    if (inside(t, zone) && matches(zone.side, d)) return zone.depth
+  }
+  return 0
+}
 export const wrap = (t: number) => t - Math.floor(t)
 export const clamp = (v: number, m = -1, M = 1) => Math.max(m, Math.min(M, v))
 export type Point = { x: number, y: number, z: number }
 const n = 1000
 export class Track {
-  curve = new CatmullRomCurve3([
-    [-235, 0, 0], [-235, 0, 175], [-215, 1, 235], [-145, 3, 250], [-60, 5, 205],
-    [40, 3, 235], [156, 1, 250], [230, 0, 215], [244, -1, 145], [202, -2, 110],
-    [76, -3, 104], [38, -3, 67], [80, -2, 25], [200, 0, -18], [235, 2, -89],
-    [178, 4, -205], [82, 5, -222], [10, 3, -176], [-65, 1, -213], [-161, 0, -228],
-    [-222, 0, -185], [-235, 0, -118]
-  ].map(p => new V(...p)), true, 'centripetal')
+  curve: CatmullRomCurve3
   length: number
   samples: V[]
-  private slopes = new Float64Array(n)
   private a = new V()
   private b = new V()
-  constructor() {
+  constructor(readonly definition: TrackDefinition = tracks[0]) {
+    this.curve = new CatmullRomCurve3(definition.points.map(p => new V(...p)), true, 'centripetal')
     this.curve.arcLengthDivisions = 8000
     this.length = this.curve.getLength()
     this.samples = Array.from({ length: n }, (_, i) => this.pointAt(i / n))
-    // Average signed curvature over 24 metres to keep bank transitions smooth.
-    for (let index = 0; index < n; index++) {
-      const center = index / n
-      const before = this.tangentAt(center - 12 / this.length)
-      const after = this.tangentAt(center + 12 / this.length)
-      const curvature = (before.z * after.x - before.x * after.z) / 24
-      this.slopes[index] = -clamp(curvature / graphics.gravelMax) * Math.tan(graphics.bankLimit)
-    }
   }
+  get night() { return this.definition.id === 'street' || this.definition.id === 'desert' }
   pointAt(t: number, out = new V()) { return this.curve.getPointAt(wrap(t), out) }
   tangentAt(t: number, out = new V()) {
     this.pointAt(t - .0001, this.b)
@@ -39,23 +44,57 @@ export class Track {
     this.tangentAt(t, out)
     return out.set(out.z, 0, -out.x).normalize()
   }
+  private blend(t: number, range: Range, ramp = transition) {
+    const edge = Math.min(wrap(t - range.from), wrap(range.to - t))
+    const x = clamp(edge * this.length / ramp, 0, 1)
+    return x * x * (3 - 2 * x)
+  }
+  width(t: number) {
+    const { width, widthOverrides } = this.definition
+    t = wrap(t)
+    if (widthOverrides) for (const zone of widthOverrides) {
+      if (inside(t, zone)) return width + (zone.width - width) * this.blend(t, zone)
+    }
+    return width
+  }
   slope(t: number) {
-    const sample = wrap(t) * n
-    const index = Math.floor(sample)
-    const start = this.slopes[index]
-    return start + (sample - index) * (this.slopes[(index + 1) % n] - start)
+    t = wrap(t)
+    for (const zone of this.definition.bankedCorners) {
+      if (!inside(t, zone)) continue
+      const ramp = Math.min(bankRamp, (zone.to - zone.from) * this.length * .5)
+      return Math.tan(zone.degrees * Math.PI / 180) * this.blend(t, zone, ramp)
+    }
+    return 0
   }
-
-  gravel(t: number, offset: number) {
-    const curvature = this.slope(t) * graphics.gravelMax / Math.tan(graphics.bankLimit)
-    return offset * curvature > 0 && Math.abs(curvature) >= graphics.gravelCurve
-      && Math.abs(curvature) < graphics.gravelMax
+  wall(t: number, d: number) {
+    const walls = this.definition.walls
+    if (walls) for (const zone of walls) {
+      if (inside(wrap(t), zone) && matches(zone.side, d)) return true
+    }
+    return false
   }
-
+  barrier(t: number, d: number) {
+    const { gravel, asphaltRunoff } = this.definition
+    const shoulder = this.wall(t, d) ? 2 : 7
+    return this.width(t) / 2 + curbWidth + Math.max(shoulder, depthAt(gravel, wrap(t), d), depthAt(asphaltRunoff, wrap(t), d))
+  }
+  surfaceAt(t: number, d: number) {
+    t = wrap(t)
+    const edge = Math.abs(d) - this.width(t) / 2
+    if (edge <= 0) return Surface.Asphalt
+    if (edge <= curbWidth) {
+      for (const zone of this.definition.chicanes) if (inside(t, zone)) return Surface.Sausage
+      return Surface.Curb
+    }
+    if (edge <= curbWidth + depthAt(this.definition.gravel, t, d)) return Surface.Gravel
+    if (edge <= curbWidth + depthAt(this.definition.asphaltRunoff, t, d)) return Surface.Runoff
+    return Surface.Grass
+  }
   at(t: number, d: number, out = new V()) { return this.offset(t, d, out) }
   offset(t: number, d: number, out = new V()) {
     this.pointAt(t, out).addScaledVector(this.left(t, this.a), d)
-    out.y += d * this.slope(t)
+    const edge = this.width(t) / 2 + curbWidth
+    out.y += clamp(d, -edge, edge) * this.slope(t)
     return out
   }
   curvatureAt(t: number) {
@@ -81,5 +120,5 @@ export class Track {
     this.left(t, this.a)
     return x * this.a.x + z * this.a.z
   }
-  grid(i: number) { return wrap(-(9 + 8 * Math.floor(i / 2) + 2 * (i % 2)) / this.length) }
+  grid(i: number) { return wrap(this.definition.startT - (9 + 8 * Math.floor(i / 2) + 2 * (i % 2)) / this.length) }
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
-import { Track } from './Track'
+import { Track, Surface, curbWidth } from './Track'
 import { surface } from '../render/Assets'
 export const cube = new T.BoxGeometry()
 const paints = new Map<number, T.MeshStandardMaterial>()
@@ -34,17 +34,21 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
   const grass = surface('grass_ground', 0x65933d)
   const gravel = surface('gravel_floor', 0xb6a589)
   const concrete = surface('concrete_floor_02', 0xffffff)
-  function strip(left: number, right: number, color: number, y = 0, friction = 0, bank = false) {
-    const v = new Float32Array((n + 1) * 6), idx = new Uint32Array(n * 6)
+  const { id, startT } = tr.definition
+  if (id === 'street') asphalt.roughness = .28
+  const ground = id === 'desert' ? paint(0xd7ae72) : id === 'street' ? concrete : grass
+  const edges = Array.from({ length: n + 1 }, (_, i) => tr.width(i / n) / 2)
+  function strip(left: number[], right: number[], materials: T.Material[], y = 0, shoulder = 0) {
+    const vertices = new Float32Array((n + 1) * 6)
+    const indices = new Uint32Array(n * 6)
     const uv = new Float32Array((n + 1) * 4)
-    const road = color === 0x383d47
-    const runoff = color === 0x65933d && !bank
     const geometry = new T.BufferGeometry()
-    let start = 0
-    let previous = 0
+    let start = 0, previous = 0
     for (let i = 0; i <= n; i++) {
-      if (runoff) {
-        const current = Number(tr.gravel(i / n, left))
+      const t = i / n
+      if (shoulder) {
+        const surface = tr.surfaceAt(t, shoulder * (edges[i] + curbWidth + .1))
+        const current = surface === Surface.Gravel ? 1 : surface === Surface.Runoff ? 2 : 0
         if (current !== previous || i === n) {
           if (i > start) geometry.addGroup(start * 6, (i - start) * 6, previous)
           previous = current
@@ -52,62 +56,92 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
         }
       }
       for (let j = 0; j < 2; j++) {
-        const distance = j ? right : left
-        const p = tr.offset(i / n, distance)
+        const distance = j ? right[i] : left[i]
+        const p = tr.offset(t, distance)
         uv[i * 4 + j * 2] = distance
-        uv[i * 4 + j * 2 + 1] = tr.length * i / n
-        if (bank && Math.abs(j ? right : left) > 16) p.y = -3.7
-        p.y += y; p.toArray(v, i * 6 + j * 3)
+        uv[i * 4 + j * 2 + 1] = tr.length * t
+        p.y += y
+        p.toArray(vertices, i * 6 + j * 3)
       }
       const k = 2 * i
-      if (i < n) idx.set([k, k + 2, k + 1, k + 1, k + 2, k + 3], i * 6)
+      if (i < n) indices.set([k, k + 2, k + 1, k + 1, k + 2, k + 3], i * 6)
     }
-    const g = geometry
-    g.setAttribute('uv', new T.BufferAttribute(uv, 2))
-    g.setAttribute('position', new T.BufferAttribute(v, 3)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals()
-    const material = road ? asphalt : runoff ? [grass, gravel] : bank ? grass : paint(color)
-    const m = new T.Mesh(g, material); m.receiveShadow = true; scene.add(m)
-    if (friction) world.createCollider(R.ColliderDesc.trimesh(v, idx).setFriction(friction))
+    geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
+    geometry.setAttribute('position', new T.BufferAttribute(vertices, 3))
+    geometry.setIndex(new T.BufferAttribute(indices, 1))
+    geometry.computeVertexNormals()
+    const mesh = new T.Mesh(geometry, shoulder ? materials : materials[0])
+    mesh.receiveShadow = true
+    scene.add(mesh)
+    if (!y) world.createCollider(R.ColliderDesc.trimesh(vertices, indices).setFriction(1))
   }
-  strip(-7, 7, 0x383d47, 0, 1)
+  strip(edges.map(x => -x), edges, [asphalt])
   const tmp = new T.Object3D()
-  for (const s of [-1, 1]) {
-    const x = 7 * s
-    strip(x - 4.5 + s * 4.5, x + 4.5 + s * 4.5, 0x65933d, 0, .38)
-    strip(s > 0 ? 16 : -24, s > 0 ? 24 : -16, 0x65933d, 0, 0, true)
-    strip(x * .965 - .09, x * .965 + .09, 0xfefbea, .018)
-    const count = 2 * Math.ceil(tr.length / 5)
+  for (const side of [-1, 1]) {
+    const inner = edges.map(x => side * x)
+    const outer = edges.map((_, i) => side * tr.barrier(i / n, side))
+    const curbEdge = inner.map(x => x + side * curbWidth)
+    strip(side > 0 ? inner : curbEdge, side > 0 ? curbEdge : inner, [concrete])
+    strip(side > 0 ? curbEdge : outer, side > 0 ? outer : curbEdge, [ground, gravel, asphalt], 0, side)
+    strip(inner.map(x => x * .965 - .09), inner.map(x => x * .965 + .09), [paint(0xfefbea)], .018)
     for (const rail of [false, true]) {
-      const curb = cube.clone()
-      const uv = curb.attributes.uv
-      for (let index = 0; index < uv.count; index++) uv.setY(index, uv.getY(index) * tr.length / count)
-      const mesh = new T.InstancedMesh(rail ? cube : curb, rail ? new T.MeshStandardMaterial() : concrete, count)
+      const count = 2 * Math.ceil(tr.length / 5)
+      const mesh = new T.InstancedMesh(cube, rail ? new T.MeshStandardMaterial() : concrete, count)
+      const center = (i: number) => tr.offset(i / count, rail ? side * tr.barrier(i / count, side) : side * (tr.width(i / count) + curbWidth) / 2)
+      const fence = new Float32Array((count + 1) * 6)
+      const faces = new Uint32Array(count * 6)
       for (let i = 0; i < count; i++) {
-        const a = tr.offset(i / count, s * (rail ? 15 : 7.5)), b = tr.offset((i + 1) / count, s * (rail ? 15 : 7.5))
-        tmp.position.lerpVectors(a, b, .5); tmp.position.y += rail ? .52 : .012
-        tmp.lookAt(b.x, b.y + (rail ? .52 : .012), b.z)
-        if (!rail) tmp.rotateZ(Math.atan(tr.slope(i / count)))
-        tmp.scale.set(rail ? .24 : 1, rail ? 1.04 : .025, a.distanceTo(b) + .06)
-        tmp.updateMatrix(); mesh.setMatrixAt(i, tmp.matrix)
+        const a = center(i), b = center(i + 1), t = i / count
+        const wall = rail && tr.wall(t, side)
+        const raised = !rail && tr.surfaceAt(t, side * (tr.width(t) / 2 + .5)) === Surface.Sausage
+        const height = rail ? wall ? 2.3 : 1.04 : raised ? .08 : .025
+        tmp.position.lerpVectors(a, b, .5)
+        tmp.position.y += height / 2
+        tmp.lookAt(b.x, b.y + height / 2, b.z)
+        if (!rail) tmp.rotateZ(Math.atan(tr.slope(t)))
+        tmp.scale.set(rail ? wall ? .5 : .24 : curbWidth, height, a.distanceTo(b) + .06)
+        tmp.updateMatrix()
+        mesh.setMatrixAt(i, tmp.matrix)
         mesh.setColorAt(i, new T.Color(rail ? (i % 10 < 2 ? 0x293542 : 0xbfcbd3) : i % 2 ? 0xef3434 : 0xffffff))
-        if (rail) world.createCollider(R.ColliderDesc.cuboid(.12, .52, tmp.scale.z / 2).setTranslation(tmp.position.x, tmp.position.y, tmp.position.z).setRotation(tmp.quaternion).setFriction(.1))
+        if (rail) {
+          const k = 2 * i
+          fence.set([a.x, a.y - .2, a.z, a.x, a.y + height, a.z], i * 6)
+          faces.set([k, k + 1, k + 2, k + 1, k + 3, k + 2], i * 6)
+        }
+        if (raised) world.createCollider(R.ColliderDesc.cuboid(tmp.scale.x / 2, height / 2, tmp.scale.z / 2)
+          .setTranslation(tmp.position.x, tmp.position.y, tmp.position.z).setRotation(tmp.quaternion).setFriction(.1))
       }
-      mesh.receiveShadow = true; scene.add(mesh)
+      if (rail) {
+        fence.copyWithin(count * 6, 0, 6)
+        world.createCollider(R.ColliderDesc.trimesh(fence, faces).setFriction(.1))
+      }
+      mesh.receiveShadow = true
+      scene.add(mesh)
     }
   }
-  const gate = new T.Group(); scene.add(gate); gate.position.copy(tr.pointAt(0))
-  for (const s of [-1, 1]) box(gate, 0x182332, 9 * s, 3, 0, .5, 6, .6)
-  box(gate, 0x172332, 0, 6, 0, 19, 1.55, .5)
-  for (let i = 0; i < 28; i++)for (let j = 0; j < 2; j++) {
-    const col = (i + j) % 2 ? 0xffffff : 0x111820
-    box(gate, col, i * .5 - 6.75, .018, j * .5, .5, .02, .5)
-    box(gate, col, i * .5 - 6.75, 5.75 + j * .5, -.26, .5, .5, .04)
+  function frame(t: number) {
+    const group = new T.Group()
+    scene.add(group)
+    tr.pointAt(t, group.position)
+    group.lookAt(tr.pointAt(t + .5 / tr.length))
+    group.rotateZ(Math.atan(tr.slope(t)))
+    return group
   }
-  for (let i = 0; i < 8; i++) {
-    const x = i % 2 ? -3 : 3, z = grid(i)
-    box(gate, 0xffffff, x, .02, z + 2.4, 3, .02, .13)
-    for (const s of [-1, 1]) box(gate, 0xffffff, x + 1.45 * s, .02, z + 1.9, .1, .02, 1)
+  const gate = frame(startT)
+  const width = tr.width(startT)
+  for (const s of [-1, 1]) box(gate, 0x182332, (width / 2 + 2) * s, 3, 0, .5, 6, .6)
+  box(gate, 0x172332, 0, 6, 0, width + 5, 1.55, .5)
+  for (let i = 0; i < Math.round(width * 2); i++) for (let j = 0; j < 2; j++) {
+    const col = (i + j) % 2 ? 0xffffff : 0x111820
+    const x = i * .5 - width / 2 + .25
+    box(gate, col, x, .018, j * .5, .5, .02, .5)
+    box(gate, col, x, 5.75 + j * .5, -.26, .5, .5, .04)
   }
   batchBoxes(gate)
+  for (let i = 0; i < 8; i++) {
+    const row = frame(tr.grid(i)), x = i % 2 ? -3 : 3
+    box(row, 0xffffff, x, .02, 2.4, 3, .02, .13)
+    for (const s of [-1, 1]) box(row, 0xffffff, x + 1.45 * s, .02, 1.9, .1, .02, 1)
+    batchBoxes(row)
+  }
 }
-export const grid = (i: number) => -9 - 8 * Math.floor(i / 2) - 2 * (i % 2)

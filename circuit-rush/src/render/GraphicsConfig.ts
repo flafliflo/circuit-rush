@@ -15,8 +15,5 @@ export const graphics = {
   sunIntensity: 2.6,
   bloom: .6,
   aberration: .0014,
-  bankLimit: 4 * Math.PI / 180,
-  gravelCurve: .006,
-  gravelMax: .022,
   tileSize: 5
 }

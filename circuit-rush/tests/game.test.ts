@@ -20,7 +20,7 @@ vi.mock('three',async importOriginal=>{
 vi.mock('../src/audio/EngineSound',()=>({EngineSound:class {
  start(){} mute(){} beep(){} update(){}
 }}))
-vi.mock('../src/ui/Hud',()=>({Hud:class { root={hidden:true};draw(){} }}))
+vi.mock('../src/ui/Hud',()=>({Hud:class { root={hidden:true,remove(){}};draw(){} }}))
 it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',async()=>{
  await R.init()
  const canvas={getContext:()=>({fillRect(){},fillText(){}})}
@@ -30,7 +30,7 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
  vi.stubGlobal('navigator',{getGamepads:()=>[]})
  const game=new Game() as unknown as {
   action:(s:string)=>void,tick:()=>void,pause:()=>void,state:string,
-  cars:Vehicle[],race:RaceManager,input:Input,world:R.World
+  menus:{selected:number},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
  }
  const step=(n:number)=>{while(n-->0)game.tick()}
  const press=(code:string)=>window.onkeydown!({code,preventDefault(){}} as KeyboardEvent)
@@ -64,5 +64,15 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
   expect(game.race.player.times).toHaveLength(3)
   game.action('home')
   expect(game.state).toBe('MainMenu')
+  for (const [index, id] of ['speed','street','mountain','country','desert','coast'].entries()) {
+    game.menus.selected = index + 1
+    game.action('home')
+    expect(game.track.definition.id).toBe(id)
+    game.action('start')
+    step(30)
+    press('KeyE')
+    step(60)
+    expect(game.state).toBe('Countdown')
+  }
  }finally{game.world.free();vi.unstubAllGlobals()}
 },20000)
