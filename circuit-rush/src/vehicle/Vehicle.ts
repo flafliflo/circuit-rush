@@ -1,3 +1,5 @@
+import { PitStop } from './PitStop'
+import { Tires } from './Tires'
 import R from '@dimforge/rapier3d-compat'
 import { Vector3 as V, Quaternion } from 'three'
 import { Track, clamp, Surface } from '../world/Track'
@@ -26,6 +28,8 @@ export class Vehicle {
   model: CarModel
   readonly chassis: R.Collider
   readonly damage: Damage
+  readonly pit = new PitStop(this)
+  readonly tires = new Tires()
   drive = new Drivetrain()
   pos = new V()
   prev = new V()
@@ -108,7 +112,7 @@ export class Vehicle {
     const lost = damage.full && !!(damage.lost & (1 << i))
     const flat = damage.full && !!(damage.flats & (1 << i))
     const alignment = damage.full ? 1 - .003 * damage.zones[wheelSide(i)] : 1
-    const grip = (i < 2 ? config.frontGrip : config.rearGrip) * gripScale[surface] * traction
+    const grip = (i < 2 ? config.frontGrip : config.rearGrip) * gripScale[surface] * this.tires.grip(i) * traction
     controller.setWheelFrictionSlip(i, lost ? axleGrip : grip * (flat ? punctureGrip : 1))
     controller.setWheelSideFrictionStiffness(i, lateral * stiffnessScale[surface] * alignment * (flat ? punctureStiffness : 1))
     const radius = lost ? axleRadius : config.radius * (flat ? punctureRadius : 1)
@@ -130,6 +134,11 @@ export class Vehicle {
   control(steer: number, gas: number, brake: number, hand = false, power = 1,
     reverse = false, player = false, pad = false, assist = 1, analogGas = false) {
     const { body, controller, speed } = this
+    if (this.pit.remaining) {
+      steer = gas = 0
+      hand = reverse = false
+      brake = 1
+    }
     this.gas = player && !analogGas ? Math.min(gas, this.gas + dt * config.gasRate) : gas
     this.drive.update(this.signed, this.gas, brake, dt, reverse, speed)
     this.braking = hand || this.drive.brake > 0
@@ -222,6 +231,7 @@ export class Vehicle {
       controller.setWheelEngineForce(index, engine)
       controller.setWheelBrake(index, impulse)
       this.skidding[index] = rear && hand ? 1 : slip
+      if (grounded || speed > .1) this.tires.step(index, grounded ? this.skidding[index] : 0, speed, dt, !!grounded && !lost)
       wheel.rotation.set(rotation, turn, 0, 'YXZ')
     }
     body.addForce(this.temp.copy(this.velocity).multiplyScalar(-resistance), true)
@@ -245,6 +255,7 @@ export class Vehicle {
       this.temp.copy(body.linvel())
       body.setLinvel(this.temp.set(0, this.temp.y, 0), true)
     }
+    if (this.pit.remaining) this.pit.advance(dt)
     this.roof = this.normal.y < 0 ? this.roof + dt : 0
     this.stuck = player && gas > .6 && speed < .55 ? this.stuck + dt : 0
     if (this.roof > 3 || this.stuck > 4 || this.pos.y < -10) this.place()
@@ -256,11 +267,13 @@ export class Vehicle {
     this.forward.set(0, 0, 1).applyQuaternion(this.rot)
     this.left.set(1, 0, 0).applyQuaternion(this.rot)
     this.velocity.copy(this.body.linvel())
+    this.t = this.track.closestT(this.pos)
+    this.pit.updateLimit()
     this.signed = this.velocity.dot(this.forward)
     this.slip = Math.abs(this.velocity.dot(this.left))
     const speed = this.velocity.length()
     this.impact = this.impact > .01 ? this.impact * .84 : 0
-    this.speed = speed; this.t = this.track.closestT(this.pos)
+    this.speed = speed
   }
   render(alpha: number) {
     this.model.update(this.braking, this.grounded)

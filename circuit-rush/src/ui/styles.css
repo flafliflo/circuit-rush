@@ -50,3 +50,13 @@ section footer{color:#ccd7e3;letter-spacing:1.5px}
 .course sub{font-size:13px;font-weight:500;vertical-align:baseline}
 .course[aria-pressed=false]:not(:hover):not(:focus-visible){background:#172331;color:white;border-color:#62788c}
 .course[aria-pressed=true]{color:#08101b;background:var(--lime);border-color:var(--lime)}
+
+aside .damage{padding:7px 36px}
+.damage b,.tread,.service{position:absolute}
+.damage b{left:50%;top:50%;transform:translate(-50%,-50%);color:white;text-shadow:0 1px 3px black}
+.tread{width:27px;height:13px;accent-color:#68e999}
+.tread.left{left:5px}.tread.right{right:5px}
+.tread.front{top:24%}.tread.rear{bottom:21%}
+.tread[data-state=cold]{accent-color:#54c4ff}
+.tread[data-state=hot]{accent-color:#ff643e}
+.service{bottom:5%;left:35%;width:30%;height:16px;accent-color:var(--lime)}

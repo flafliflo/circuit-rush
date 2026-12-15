@@ -90,8 +90,12 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
       const center = (i: number) => tr.offset(i / count, rail ? side * tr.barrier(i / count, side) : side * (tr.width(i / count) + curbWidth) / 2)
       const fence = new Float32Array((count + 1) * 6)
       const faces = new Uint32Array(count * 6)
+      let visibleCount = 0
       for (let i = 0; i < count; i++) {
-        const a = center(i), b = center(i + 1), t = i / count
+        const t = i / count
+        // A zero-scale curb causes division by zero in the instanced normal shader.
+        if (!rail && tr.pitRoad(t, side)) continue
+        const a = center(i), b = center(i + 1)
         const wall = rail && tr.wall(t, side)
         const raised = !rail && tr.surfaceAt(t, side * (tr.width(t) / 2 + .5)) === Surface.Sausage
         const height = rail ? wall ? 2.3 : 1.04 : raised ? .08 : .025
@@ -101,8 +105,9 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
         if (!rail) tmp.rotateZ(Math.atan(tr.slope(t)))
         tmp.scale.set(rail ? wall ? .5 : .24 : curbWidth, height, a.distanceTo(b) + .06)
         tmp.updateMatrix()
-        mesh.setMatrixAt(i, tmp.matrix)
-        mesh.setColorAt(i, new T.Color(rail ? (i % 10 < 2 ? 0x293542 : 0xbfcbd3) : i % 2 ? 0xef3434 : 0xffffff))
+        mesh.setMatrixAt(visibleCount, tmp.matrix)
+        mesh.setColorAt(visibleCount, new T.Color(rail ? (i % 10 < 2 ? 0x293542 : 0xbfcbd3) : i % 2 ? 0xef3434 : 0xffffff))
+        visibleCount++
         if (rail) {
           const k = 2 * i
           fence.set([a.x, a.y - .2, a.z, a.x, a.y + height, a.z], i * 6)
@@ -111,6 +116,7 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
         if (raised) world.createCollider(R.ColliderDesc.cuboid(tmp.scale.x / 2, height / 2, tmp.scale.z / 2)
           .setTranslation(tmp.position.x, tmp.position.y, tmp.position.z).setRotation(tmp.quaternion).setFriction(.1))
       }
+      mesh.count = visibleCount
       if (rail) {
         fence.copyWithin(count * 6, 0, 6)
         world.createCollider(R.ColliderDesc.trimesh(fence, faces).setFriction(.1))
@@ -127,10 +133,38 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
     group.rotateZ(Math.atan(tr.slope(t)))
     return group
   }
+  // Paint the entry and exit tapers over the existing drivable shoulder.
+  const pit = tr.definition.pitLane
+  const lane = new T.Group()
+  const yellow = 0xffcf25
+  function stripe(s: number, lateral: number, width: number, depth: number, color: number) {
+    const t = pit.entryT + s / tr.length
+    const d = tr.pitCenter(t) + tr.pitSide * lateral
+    const mark = box(lane, color, 0, 0, 0, width, .012, depth)
+    tr.offset(t, d, mark.position)
+    mark.lookAt(tr.offset(t + .5 / tr.length, d))
+    mark.position.y += .045
+  }
+  for (let s = -12; s < tr.pitLength; s++) {
+    const taper = Math.max(0, -s / 12, 1 - (tr.pitLength - s) / 24)
+    stripe(s, 2.8 - taper * 6, .28, 1.2, yellow)
+    if (s > 6 && s < tr.pitLength - 24) stripe(s, -2.8, .16, 1.1, 0xffffff)
+  }
+  for (const s of [0, tr.pitLength - 24]) stripe(s, 0, 5.6, .45, 0xffffff)
+  for (const sign of [-1, 1]) {
+    stripe(tr.boxDistance + sign * 4, 0, 4, .4, yellow)
+    stripe(tr.boxDistance, sign * 2, .28, 8, yellow)
+  }
+  stripe(tr.boxDistance, 0, 3.5, .8, 0xcaff28)
+  batchBoxes(lane)
+  scene.add(lane)
   const gate = frame(startT)
   const width = tr.width(startT)
-  for (const s of [-1, 1]) box(gate, 0x182332, (width / 2 + 2) * s, 3, 0, .5, 6, .6)
-  box(gate, 0x172332, 0, 6, 0, width + 5, 1.55, .5)
+  for (const s of [-1, 1]) {
+    const margin = s === tr.pitSide ? 8 : 2
+    box(gate, 0x182332, (width / 2 + margin) * s, 3, 0, .5, 6, .6)
+  }
+  box(gate, 0x172332, 3 * tr.pitSide, 6, 0, width + 11, 1.55, .5)
   for (let i = 0; i < Math.round(width * 2); i++) for (let j = 0; j < 2; j++) {
     const col = (i + j) % 2 ? 0xffffff : 0x111820
     const x = i * .5 - width / 2 + .25

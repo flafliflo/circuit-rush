@@ -37,6 +37,14 @@ export class Damage {
     return false
   }
 
+  get points() { return this.zones[0] + this.zones[1] + this.zones[2] + this.zones[3] }
+
+  repair(full: boolean) {
+    this.zones.fill(0, 0, full ? 4 : 2)
+    this.cooldown.fill(0, 0, full ? 4 : 2)
+    if (full) this.toe = this.lost = 0
+  }
+
   tick() {
     for (let i = 0; i < 4; i++) if (this.cooldown[i]) this.cooldown[i]--
   }

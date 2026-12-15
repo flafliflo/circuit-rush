@@ -1,3 +1,5 @@
+import { Repair, pitLimit } from '../vehicle/PitStop'
+import { Compound } from '../vehicle/Tires'
 import { Vector3 } from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { Vehicle } from '../vehicle/Vehicle'
@@ -11,6 +13,10 @@ const passAdvantage = 5
 const followSeconds = .32
 const reactionSeconds = .28
 const gravelSpeed = 8
+const startingTires = [Compound.Soft, Compound.Medium, Compound.Hard]
+const pitThreshold = .35, strategyDistance = 320, latestApproach = 30
+const entrySpeed = 16, approachBraking = 6, stopBraking = 5
+const queueSpacing = 7, hardPace = .975
 
 export function pursuit(sin: number, distance: number) {
   return Math.atan(2 * config.base * sin / distance)
@@ -61,6 +67,7 @@ export class BotDriver {
   private lastT = 0
   private mistake = -1
   constructor(public car: Vehicle, public line: RacingLine, public id: number, difficulty = 1) {
+    if (id > 0) car.tires.fit(startingTires[(id - 1) % startingTires.length])
     this.traits = personality(id, difficulty)
     line.traffic.push(car)
     this.lastT = car.t
@@ -72,9 +79,61 @@ export class BotDriver {
     ray.dir = this.dir
     return car.world.castRay(ray, 12 + .3 * car.speed, true, R.QueryFilterFlags.ONLY_DYNAMIC, 0xffff0002, undefined, car.body)?.timeOfImpact ?? Infinity
   }
+  private pitting = false
+  private leaving = false
+  private needsService() {
+    const { tires, damage } = this.car
+    if (damage.severe || (damage.full && damage.flats)) return true
+    for (let i = 0; i < 4; i++) if (tires.remaining[i] < pitThreshold) return true
+    return false
+  }
+
+  private drivePit(finished: boolean) {
+    const { car, line } = this
+    const { pit, track, speed, t } = car
+    const s = track.pitDistance(t)
+    if (!this.pitting) {
+      if (finished || s < -strategyDistance || s > -latestApproach || !this.needsService()) return false
+      this.pitting = true
+      this.passing = null
+    }
+    if (s > track.pitLength || s < -strategyDistance - 5) {
+      this.pitting = this.leaving = false
+      return false
+    }
+    this.stuck = 0
+    if (pit.ready) pit.start(Compound.Medium, car.damage.severe ? Repair.Full : Repair.None)
+    if (pit.remaining) {
+      this.leaving = true
+      this.pi.sum = 0
+      car.control(0, 0, 1)
+      return true
+    }
+    const distance = 5 + .38 * speed
+    const look = t + distance / track.length
+    track.offset(look, line.pitOffset(look), this.target).sub(car.pos).normalize()
+    const steer = pursuit(car.left.dot(this.target), distance) / steeringLimit(speed)
+    const normal = line.speeds[line.index(t + speed * reactionSeconds / track.length)] * this.traits.skill
+    const approach = Math.sqrt(entrySpeed ** 2 + 2 * approachBraking * Math.max(0, -s - 50))
+    let target = Math.min(normal, s < 0 ? approach : pitLimit - 1)
+    if (!this.leaving) {
+      let gap = track.boxDistance - s
+      for (const rival of line.traffic) {
+        if (rival === car || !rival.pit.limited) continue
+        const ahead = track.pitDistance(rival.t) - s
+        if (ahead > 0) gap = Math.min(gap, ahead - queueSpacing)
+      }
+      target = Math.min(target, Math.sqrt(2 * stopBraking * Math.max(0, gap - 1)))
+    }
+    const pedal = this.pi.update(target - speed)
+    car.control(steer, Math.max(0, pedal), target === 0 ? 1 : Math.max(0, -pedal))
+    return true
+  }
+
   tick(gap = 0, rubber = true, finished = false) {
     const { car, line, traits } = this, v = car.speed, t = car.t
     this.clock += dt
+    if (this.drivePit(finished)) return
     if (this.lastT - t > .5) this.mistake = Math.random() < traits.errorChance ? Math.random() : -1
     this.lastT = t
     if (this.stuck >= 2 && this.stuck <= 3.5 || car.signed < 1 || car.forward.dot(line.track.tangentAt(t, this.target)) < -.15) this.stuck += dt
@@ -111,6 +170,7 @@ export class BotDriver {
     let speed = finished ? 12 : line.speeds[line.index(t + v * reactionSeconds / line.track.length)] * traits.skill
     if (Math.abs(t - this.mistake) < .006) speed += 4
     if (center < 3 || isFinite(center) && free <= center) speed = Math.min(speed, v - 5 + traits.aggression)
+    if (car.tires.compound === Compound.Hard) speed *= hardPace
     if (car.damage.severe) speed *= .72
     speed = Math.min(speed, follow)
     if (gravel) speed = Math.min(speed, gravelSpeed)

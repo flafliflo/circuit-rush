@@ -41,5 +41,11 @@ export class RacingLine {
     // Leave extra braking distance for the downhill approaches and tight chicanes.
     limitSpeeds(this.speeds, ds, alpine ? 9 : 7.5)
   }
+  pitOffset(t: number) {
+    const s = this.track.pitDistance(t)
+    const blend = clamp(Math.min((s + 50) / 52, (this.track.pitLength - s) / 36), 0, 1)
+    const normal = this.offsets[this.index(t)]
+    return normal + (this.track.pitCenter(t) - normal) * blend
+  }
   index(t: number) { return Math.floor(wrap(t) * this.n) % this.n }
 }

@@ -6,6 +6,8 @@ import { Damage, DamageMode, damagePoints, hitZone, Zone } from '../src/vehicle/
 import { Vehicle } from '../src/vehicle/Vehicle'
 import { Crashes } from '../src/vehicle/Crashes'
 import { config } from '../src/vehicle/VehicleConfig'
+import { Repair } from '../src/vehicle/PitStop'
+import { Compound } from '../src/vehicle/Tires'
 import { dt } from '../src/core/Time'
 
 beforeAll(async () => { await R.init() })
@@ -119,6 +121,7 @@ it('loses a wheel on the struck side of a rotated car and disables its suspensio
 
 it('combines puncture and alignment damage on the affected wheel', () => {
   const { car } = collision(0)
+  car.tires.temperature.fill(105)
   car.damage.hit(Zone.Right, 15, -1, 1, () => 0)
   car.control(0, 0, 0)
   expect(car.controller.wheelSteering(0)).toBeCloseTo(-.06)
@@ -137,4 +140,29 @@ it('limits repeated dents to 12 cm without changing another car', () => {
   car.model.bodywork.dent(point, normal, 100)
   car.model.bodywork.dent(point, normal, 100)
   expect(b.getZ(0) - a.getZ(0)).toBeCloseTo(.12)
+})
+
+it('restores dents, attachments, wheels and alignment only after full service', () => {
+  const { car } = collision(0)
+  const { model, damage, pit } = car
+  const t = track.definition.pitLane.boxT
+  car.place(t, track.pitCenter(t))
+  const panel = (model.children.find(child => child instanceof Mesh) as Mesh).geometry.attributes.position
+  const point = new Vector3().fromBufferAttribute(panel, 0)
+  model.bodywork.dent(point, new Vector3(0, 0, 1), 60)
+  damage.hit(Zone.Left, 30, 1, 1, () => 0)
+  damage.hit(Zone.Rear, 25, 1, -1, () => 0)
+  model.bodywork.update(damage, model.wheels, group => { group.visible = false })
+  pit.start(Compound.Hard, Repair.Full)
+  pit.advance(14)
+  expect(model.wheels[1].visible).toBe(false)
+  expect(panel.getZ(0)).toBeLessThan(point.z)
+  expect(model.bodywork.parts.some(part => !part.group.visible)).toBe(true)
+  pit.advance(1)
+  expect(panel.getZ(0)).toBeCloseTo(point.z)
+  expect(model.bodywork.parts.every(part => part.group.visible)).toBe(true)
+  expect(model.wheels.every(wheel => wheel.visible)).toBe(true)
+  expect(damage.points + damage.flats + damage.lost).toBe(0)
+  expect(damage.toe).toBe(0)
+  expect(car.tires.compound).toBe(Compound.Hard)
 })

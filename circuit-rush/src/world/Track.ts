@@ -23,6 +23,9 @@ export const clamp = (v: number, m = -1, M = 1) => Math.max(m, Math.min(M, v))
 export type Point = { x: number, y: number, z: number }
 const n = 1000
 export class Track {
+  readonly pitSide: number
+  readonly pitLength: number
+  readonly boxDistance: number
   curve: CatmullRomCurve3
   length: number
   samples: V[]
@@ -32,6 +35,10 @@ export class Track {
     this.curve = new CatmullRomCurve3(definition.points.map(p => new V(...p)), true, 'centripetal')
     this.curve.arcLengthDivisions = 8000
     this.length = this.curve.getLength()
+    const pit = definition.pitLane
+    this.pitSide = pit.side === 'left' ? 1 : -1
+    this.pitLength = wrap(pit.exitT - pit.entryT) * this.length
+    this.boxDistance = wrap(pit.boxT - pit.entryT) * this.length
     this.samples = Array.from({ length: n }, (_, i) => this.pointAt(i / n))
   }
   get night() { return this.definition.id === 'street' || this.definition.id === 'desert' }
@@ -73,15 +80,31 @@ export class Track {
     }
     return false
   }
+  // Signed metres from pit entry across the lap seam.
+  pitDistance(t: number) {
+    const delta = t - this.definition.pitLane.entryT
+    return (delta - Math.round(delta)) * this.length
+  }
+  pitCenter(t: number) { return this.pitSide * (this.width(t) / 2 + 4) }
+  pitRoad(t: number, d: number) {
+    const s = this.pitDistance(t)
+    return d * this.pitSide > 0 && s >= -14 && s <= this.pitLength + 8
+  }
   barrier(t: number, d: number) {
     const { gravel, asphaltRunoff } = this.definition
-    const shoulder = this.wall(t, d) ? 2 : 7
+    let shoulder = 7
+    if (this.wall(t, d)) {
+      const s = this.pitDistance(t)
+      const ramp = Math.min(s + 30, this.pitLength + 24 - s)
+      shoulder = d * this.pitSide > 0 ? 2 + 5 * clamp(ramp / 16, 0, 1) : 2
+    }
     return this.width(t) / 2 + curbWidth + Math.max(shoulder, depthAt(gravel, wrap(t), d), depthAt(asphaltRunoff, wrap(t), d))
   }
   surfaceAt(t: number, d: number) {
     t = wrap(t)
     const edge = Math.abs(d) - this.width(t) / 2
     if (edge <= 0) return Surface.Asphalt
+    if (edge <= 7.5 && this.pitRoad(t, d)) return Surface.Runoff
     if (edge <= curbWidth) {
       for (const zone of this.definition.chicanes) if (inside(t, zone)) return Surface.Sausage
       return Surface.Curb

@@ -30,7 +30,7 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
  vi.stubGlobal('navigator',{getGamepads:()=>[]})
  const game=new Game() as unknown as {
   action:(s:string)=>void,tick:()=>void,pause:()=>void,state:string,
-  menus:{selected:number},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
+  menus:{selected:number,root: {innerHTML:string,querySelector:()=>{value:string}}},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
  }
  const step=(n:number)=>{while(n-->0)game.tick()}
  const press=(code:string)=>window.onkeydown!({code,preventDefault(){}} as KeyboardEvent)
@@ -58,6 +58,20 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
   const time=game.race.time
   step(60);expect(game.race.time-time).toBeCloseTo(1)
   press('KeyE');step(60)
+  const box=car.track.definition.pitLane.boxT
+  car.place(box,car.track.pitCenter(box))
+  step(1)
+  expect(game.menus.root.innerHTML).toContain('Reifen + Aero')
+  game.menus.root.querySelector=()=>({value:'2'})
+  game.action('service-0')
+  game.input.gas=1
+  step(149)
+  expect(car.pit.remaining).toBeGreaterThan(0)
+  expect(car.speed).toBeLessThan(1)
+  step(1)
+  expect(car.pit.serviced).toBe(true)
+  expect(car.tires.compound).toBe(2)
+  game.input.gas=0
   // Durch die Sektoren versetzen, die echte Zielüberfahrt aus dem letzten Sektor prüfen.
   for(let i=1;i<=48;i++){car.place(i%16/16+.0001);step(1)}
   expect(game.state).toBe('Finished')

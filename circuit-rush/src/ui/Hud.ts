@@ -1,3 +1,4 @@
+import { compounds } from '../vehicle/Tires'
 import { MapProjection } from './MapProjection'
 import {Track} from '../world/Track'
 import {Vehicle} from '../vehicle/Vehicle'
@@ -10,6 +11,9 @@ export class Hud {
  colors=new Map<number,string>()
  private ctx=this.map.getContext('2d')!
  private damage=document.createElement('div')
+ private service=document.createElement('progress')
+ private bars=Array.from({length:4},()=>document.createElement('progress'))
+ private letter=document.createElement('b')
  private lastDamage=-1
  private needle!:SVGElement
  private revs!:HTMLProgressElement
@@ -41,7 +45,17 @@ export class Hud {
    <rect x="50" y="60" width="7" height="18" rx="3"/><rect x="1" y="60" width="7" height="18" rx="3"/>
    <rect x="22" y="34" width="14" height="24" rx="4" fill="#8592a4"/>
   </svg>`
-  this.root.append(this.map,this.damage)
+  this.service.className='service'
+  this.service.hidden=true
+  this.service.setAttribute('aria-label','Boxenstopp')
+  this.damage.append(this.letter)
+  for(let i=0;i<4;i++){
+   const bar=this.bars[i]
+   bar.className='tread '+(i%2?'left':'right')+(i<2?' front':' rear')
+   bar.setAttribute('aria-label','Restprofil '+(i<2?'vorne ':'hinten ')+(i%2?'links':'rechts'))
+   this.damage.append(bar)
+  }
+  this.root.append(this.map,this.damage,this.service)
   document.body.append(this.root)
  }
  draw(cars:Vehicle[],race:RaceManager,hint:string,count:string,seated:boolean){
@@ -56,6 +70,25 @@ export class Hud {
   if(this.elapsed!==tenth){
    this.elapsed=tenth
    el[1].textContent='Aktuell    '+format(race.time-p.lapStart)+'\nLetzte    '+format(p.times.at(-1)??Infinity)+'\nBeste    '+format(p.best)+(p.position>1?'\nAbstand    '+Math.round(p.gap)+' m':'')
+  }
+  const {pit,tires}=c
+  if(pit.limited) {
+   const distance=Math.round(c.track.boxDistance-c.track.pitDistance(c.t))
+   hint=pit.serviced||distance < -4?'BOX · 80 km/h':distance<=4?'BOX · 80 km/h · Halten':'BOX · 80 km/h · '+distance+' m'
+  }
+  if(this.service.hidden!==!pit.remaining)this.service.hidden=!pit.remaining
+  if(pit.remaining){
+   this.service.value=1-pit.remaining/pit.duration
+   hint='BOX · 80 km/h · Service '+pit.remaining.toFixed(1)+' s'
+  }
+  const spec=compounds[tires.compound]
+  if(this.letter.textContent!==spec.name[0])this.letter.textContent=spec.name[0]
+  for(let i=0;i<4;i++){
+   const bar=this.bars[i],temp=tires.temperature[i]
+   const state=temp<spec.min?'cold':temp>spec.max?'hot':'warm'
+   if(bar.dataset.state!==state)bar.dataset.state=state
+   const value=Math.round(tires.remaining[i]*100)/100
+   if(bar.value!==value)bar.value=value
   }
   if(p.wrong)hint='Falsche Richtung!'
   if(el[2].textContent!==hint)el[2].textContent=hint
@@ -72,15 +105,15 @@ export class Hud {
   }
   this.revs.value=c.drive.rpm
   const d=c.damage
-  const hidden=!seated||!d.mode
+  const hidden=!seated
   if(this.damage.hidden!==hidden)this.damage.hidden=hidden
-  let status=d.flats|(d.lost<<4)
+  let status=d.flats|(d.lost<<4)|(d.mode<<8)
   for(let i=0;i<4;i++)status=status*3+(d.zones[i]>=60?2:d.zones[i]>=25?1:0)
   if(status!==this.lastDamage){
    this.lastDamage=status
    const shapes=this.damage.children[0].children
    for(let i=0;i<4;i++){
-    shapes[i].setAttribute('fill',d.zones[i]>=60?'#ff4949':d.zones[i]>=25?'#ffc736':'#68e999')
+    shapes[i].setAttribute('fill',!d.mode?'#8592a4':d.zones[i]>=60?'#ff4949':d.zones[i]>=25?'#ffc736':'#68e999')
     shapes[4+i].setAttribute('fill',d.lost&(1<<i)?'#35191c':d.flats&(1<<i)?'#ff4949':'#bac6d6')
    }
   }

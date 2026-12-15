@@ -27,6 +27,7 @@ type State = 'Loading' | 'MainMenu' | 'Paddock' | 'Grid' | 'Countdown' | 'Racing
 const colors = [0xff393f, 0x408dff, 0xffab12, 0xe7eff5, 0xa267ff, 0x04e3cf, 0xec5082]
 export class Game {
   private state: State = 'Loading'
+  private selectingService = false
   private paused = false
   private scene = new T.Scene()
   private renderer = createRenderer(false)
@@ -97,6 +98,18 @@ export class Game {
   }
   private action(action: string) {
     this.paused = false; this.input.clear()
+    if (action.startsWith('service-') || action === 'leave') {
+      const pit = this.player.car.pit
+      if (action === 'leave') pit.serviced = true
+      else {
+        const tires = this.menus.root.querySelector<HTMLSelectElement>('#pitTires')!
+        pit.start(Number(tires.value), Number(action.slice(8)))
+      }
+      this.selectingService = false
+      this.menus.hide()
+      return
+    }
+    this.selectingService = false
     if (action === 'resume') {
       this.menus.hide(); this.hud.root.hidden = false; this.audio.start(); return
     }
@@ -134,6 +147,8 @@ export class Game {
       const car = new Vehicle(this.world, this.track, i ? colors[i - 1] : s.color, i ? i - 1 : s.bots, i > 0, s.damage)
       this.cars.push(car); this.scene.add(car.model)
       this.bots.push(new BotDriver(car, this.line, i, s.difficulty))
+      car.tires.mode = s.wear
+      if (!i) car.tires.fit(s.compound)
     }
     this.race = new RaceManager(s.laps, this.cars.map(c => c.t), this.track.length, this.track.definition.startT)
     this.player = new PlayerController(this.cars[0], this.rig, this.input)
@@ -150,7 +165,12 @@ export class Game {
     const input = this.input, r = this.race, p = this.player, s = this.menus.settings
     if (this.paused || this.state === 'MainMenu') return
     if (this.state !== 'Finished') {
-      p.tick()
+      const pit = p.car.pit
+      if (this.state === 'Racing' && p.seated && pit.ready && !this.selectingService) {
+        this.selectingService = true
+        this.menus.pit(p.car)
+      }
+      if (!this.selectingService && !pit.remaining) p.tick()
       if (p.seated && input.pressed('KeyC') && p.blend === 1) this.rig.mode = (this.rig.mode + 1) % 4
       if (this.state !== 'Racing') {
         if (!p.seated) { this.state = 'Paddock'; r.countdown = 3 }
@@ -161,16 +181,20 @@ export class Game {
           const count = Math.ceil(r.countdown)
           r.advance(dt)
           if (count !== Math.ceil(r.countdown)) this.audio.beep(r.countdown ? 540 : 1040)
-          if (!r.countdown) this.state = 'Racing'
+          if (!r.countdown) {
+            // A long stay in the paddock should not change the starting temperature.
+            for (const car of this.cars) car.tires.fit(car.tires.compound)
+            this.state = 'Racing'
+          }
         }
       }
     }
     const running = this.state === 'Racing' || this.state === 'Finished'
     if (running) r.advance(dt)
-    if (this.state === 'Racing' && p.seated && input.pressed('KeyR')) p.car.place()
+    if (this.state === 'Racing' && p.seated && !this.selectingService && !p.car.pit.remaining && input.pressed('KeyR')) p.car.place()
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i], driver = r.drivers[i]
-      if (!running || (!i && !p.seated && this.state !== 'Finished')) car.control(0, 0, 1)
+      if (!running || (!i && this.selectingService) || (!i && !p.seated && this.state !== 'Finished')) car.control(0, 0, 1)
       else if (i || this.state === 'Finished') this.bots[i].tick((r.player.progress - driver.progress) * this.track.length, !!s.rubber, isFinite(driver.finish))
       else car.control(input.steer, input.gas, input.brake, input.hand, 1, true, true, input.analogSteer, s.assist, input.analogGas)
     }
@@ -192,7 +216,7 @@ export class Game {
       try { localStorage.setItem(recordKey(this.track.definition.id), String(this.record)) } catch { }
     }
     if (isFinite(r.player.finish)) {
-      if (this.state !== 'Finished') { this.state = 'Finished'; this.hud.root.hidden = true; this.audio.mute(); this.rig.mode = 1 }
+      if (this.state !== 'Finished') { this.selectingService = false; this.state = 'Finished'; this.hud.root.hidden = true; this.audio.mute(); this.rig.mode = 1 }
       if (this.repaint) { this.menus.results(r); this.repaint = false }
     }
   }

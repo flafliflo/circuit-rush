@@ -98,6 +98,21 @@ export class Bodywork {
     }
   }
 
+  restore(damage: Damage) {
+    for (const { geometry, original } of this.panels) {
+      const position = geometry.attributes.position
+      position.array.set(original)
+      position.needsUpdate = true
+      geometry.computeVertexNormals()
+      geometry.computeBoundingSphere()
+    }
+    for (const { group, zone } of this.parts) {
+      if (damage.zones[zone]) continue
+      group.rotation.z = 0
+      group.visible = true
+    }
+  }
+
   dispose() {
     for (const panel of this.panels) panel.geometry.dispose()
   }

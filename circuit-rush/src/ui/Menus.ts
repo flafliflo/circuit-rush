@@ -1,3 +1,6 @@
+import { compounds, Compound, WearMode } from '../vehicle/Tires'
+import { serviceTime } from '../vehicle/PitStop'
+import type { Vehicle } from '../vehicle/Vehicle'
 import { tracks } from '../tracks'
 import { Track } from '../world/Track'
 import { MapProjection } from './MapProjection'
@@ -19,14 +22,15 @@ const previews = tracks.map(definition => {
 })
 import { RaceManager } from '../race/RaceManager'
 export const format = (s: number) => !isFinite(s) ? '–:––,––' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + String(Math.floor(s * 100) % 100).padStart(2, '0')
-export const defaults = { damage: 2, laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
+export const defaults = { compound: Compound.Medium, wear: WearMode.Normal, damage: 2, laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
 export type Settings = typeof defaults
 const choices = {
+  wear: ['Aus', 'Normal', 'Schnell (×3)'],
   damage: ['Aus', 'Nur optisch', 'Voll'],
-  laps: Array.from({ length: 10 }, (_, i) => i + 1), bots: [1, 2, 3, 4, 5, 6, 7],
+  laps: Array.from({ length: 20 }, (_, i) => i + 1), bots: [1, 2, 3, 4, 5, 6, 7],
   difficulty: ['Leicht', 'Mittel', 'Schwer'], quality: ['Niedrig', 'Mittel', 'Hoch'], rubber: ['Aus', 'Leicht'], assist: ['Aus', 'Normal', 'Stark']
 }
-const labels = { damage: 'Schaden', laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
+const labels = { wear: 'Verschleiß', damage: 'Schaden', laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
 export class Menus {
   selected = 0
   root = document.querySelector('main')!
@@ -47,13 +51,27 @@ export class Menus {
   hide() { this.root.hidden = true }
   show(title: string, content: string) {
     if (document.pointerLockElement) document.exitPointerLock()
+    this.root.oninput = null
     this.root.hidden = false
     this.root.innerHTML = '<section><small>' + tracks[this.selected].name + ' &nbsp; / &nbsp; ' + previews[this.selected].length + '</small><h1>' + title + '</h1>' + content + '</section>'
   }
   home(record: number) {
     this.show('Circuit<br><em>Rush</em>', `<p>${this.settings.laps} Rd. &nbsp; / &nbsp; ${this.settings.bots + 1} Fahrzeuge &nbsp; / &nbsp; ${choices.difficulty[this.settings.difficulty]}</p>
+  <label>Startreifen<select id="startTires">${this.tireChoices(this.settings.compound)}</select></label>
   <button value="start">Rennen starten <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
+    this.root.oninput = e => { this.settings.compound = Number((e.target as HTMLSelectElement).value) }
+  }
+  private tireChoices(current: Compound) {
+    return compounds.slice(0, Compound.Rain).map(({ name }, i) =>
+      `<option value="${i}" ${i === current ? 'selected' : ''}>${name}</option>`).join('')
+  }
+  pit(car: Vehicle) {
+    const options = ['Nur Reifen', 'Reifen + Aero', 'Reifen + Komplett'].map((label, i) =>
+      `<button value="service-${i}">${label}<span>${serviceTime(i, car.damage.points).toFixed(1).replace('.', ',')} s</span></button>`)
+    this.show('Box', `<p>Das Rennen läuft weiter.</p>
+      <label>Reifen<select id="pitTires">${this.tireChoices(car.tires.compound)}</select></label>
+      ${options.join('')}<button value="leave">Ohne Service weiter</button>`)
   }
   trackList() {
     const cards = tracks.map(({ id, name, theme }, index) => {
@@ -77,7 +95,7 @@ export class Menus {
   <label>Autofarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><button value="home">Übernehmen</button>`)
     this.root.oninput = e => {
       const el = e.target as HTMLInputElement
-      s[el.id as keyof Settings] = Number(el.value.replace('#', '0x'))
+      Object.assign(s, { [el.id]: Number(el.value.replace('#', '0x')) })
     }
   }
   help() {
