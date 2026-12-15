@@ -23,6 +23,7 @@ export function wheelSide(index: number) {
 
 export class Damage {
   readonly zones = new Float64Array(4)
+  private strongest = new Float64Array(4)
   private cooldown = new Uint8Array(4)
   flats = 0
   lost = 0
@@ -50,10 +51,16 @@ export class Damage {
   }
 
   hit(zone: Zone, deltaV: number, x: number, z: number, random = Math.random) {
-    if (this.mode === DamageMode.Off || this.cooldown[zone]) return 0
-    const points = Math.min(100, damagePoints(deltaV))
-    if (!points) return 0
-    this.cooldown[zone] = cooldownTicks
+    if (this.mode === DamageMode.Off) return 0
+    const raw = damagePoints(deltaV)
+    // Keep low-speed deformation, reserve the upper half for major front impacts.
+    const frontKnee = limits.bumper
+    const severity = zone === Zone.Front && raw > frontKnee ? frontKnee + (raw - frontKnee) / 4 : raw
+    const peak = Math.min(100, severity)
+    const points = peak - (this.cooldown[zone] ? this.strongest[zone] : 0)
+    if (points <= 0) return 0
+    if (!this.cooldown[zone]) this.cooldown[zone] = cooldownTicks
+    this.strongest[zone] = peak
     const previous = this.zones[zone]
     const total = this.zones[zone] = Math.min(100, previous + points)
     const side = zone === Zone.Left || zone === Zone.Right

@@ -60,3 +60,19 @@ aside .damage{padding:7px 36px}
 .tread[data-state=cold]{accent-color:#54c4ff}
 .tread[data-state=hot]{accent-color:#ff643e}
 .service{bottom:5%;left:35%;width:30%;height:16px;accent-color:var(--lime)}
+
+.color-note{font-size:13px;color:#ccd7e3;margin:2px 0 8px}
+@media(max-height:819px){
+  main section{min-height:94vh;padding-block:3vh}
+  main h1{font-size:56px;margin:14px 0}
+  main label{padding:3px 0}
+  main input,main select{height:34px;padding:3px}
+  main button{padding:9px 16px;margin:3px 0}
+  main footer,main table{margin:10px 0}
+  main p{margin:8px 0}
+  main .course svg{width:46px}
+}
+@media(max-width:1100px),(max-height:819px){
+  aside:has(.service:not([hidden])) .hint{bottom:46%}
+  aside .service{bottom:42%}
+}

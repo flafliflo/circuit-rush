@@ -32,8 +32,17 @@ export class Character {
    box(this.suit,color,s*.31,.04,0,.14,.59,.24)
   }
  }
+ park(){
+  this.model.visible=false
+  this.collider.setEnabled(false)
+  this.move.set(0,-1000,0)
+  this.body.setTranslation(this.move,true)
+  this.body.setNextKinematicTranslation(this.move)
+  this.body.setEnabled(false)
+ }
  show(p:V){
   this.body.setEnabled(true);this.body.setTranslation(p,true);this.body.setNextKinematicTranslation(p)
+  this.collider.setEnabled(true)
   this.prev.copy(p);this.pos.copy(p);this.model.position.copy(p);this.model.visible=true;this.vy=0
  }
  walk(input:Input){

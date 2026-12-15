@@ -1,5 +1,5 @@
 import type { Design } from '../garage/Design'
-import { PitStop } from './PitStop'
+import { pitLimit, PitStop } from './PitStop'
 import { Tires } from './Tires'
 import R from '@dimforge/rapier3d-compat'
 import { Vector3 as V, Quaternion } from 'three'
@@ -14,13 +14,13 @@ const up = new V(0, 1, 0), zero = new V()
 // Indexed by Surface. Runoff uses the same compound as the racing surface.
 const gripScale = [1, .45, .55, .85, .6, 1]
 const stiffnessScale = [1, .4, .35, .9, .6, 1]
-const rolling = [.015, .08, .4, .02, .05, .015]
+const rolling = [.015, .08, .92, .02, .05, .015]
 const punctureRadius = .85, punctureGrip = .5, punctureStiffness = .4
 const axleRadius = .05, axleGrip = .3, scrapeResistance = .6
 const wheelLoad = config.mass * 9.81 / 4
 const sinkDepth = .05, sinkTime = .5, gravelDamping = .45
-// Braking adds about 0.5 g to the 0.4 g gravel resistance.
-const gravelBrake = .46
+const gravelBrake = .46, grassBrake = .53
+const escapeSpeed = 5, drivenResistance = .23
 const ploughDrag = .004, ploughSpeed = 3
 const ripple = .015, frequency = 20
 export class Vehicle {
@@ -141,6 +141,7 @@ export class Vehicle {
       hand = reverse = false
       brake = 1
     }
+    if (this.pit.limited && speed >= pitLimit - .2) gas = 0
     this.gas = player && !analogGas ? Math.min(gas, this.gas + dt * config.gasRate) : gas
     this.drive.update(this.signed, this.gas, brake, dt, reverse, speed)
     this.braking = hand || this.drive.brake > 0
@@ -184,6 +185,7 @@ export class Vehicle {
     const down = this.grounded ? config.mass * config.downforce * Math.min(1, speed / config.aeroSpeed) ** 2 : 0
     const holding = !this.drive.force && speed < config.holdSpeed
     const maxBrake = config.brake * dt
+    this.track.tangentAt(this.t, this.roadDir)
     for (let index = 0; index < 4; index++) {
       const rear = index >= 2
       const wheel = this.model.wheels[index]
@@ -193,7 +195,7 @@ export class Vehicle {
       const grounded = this.grounded & (1 << index)
       const contact = this.contacts[index]
       // Project from the chassis sample, accounting for wheelbase and yaw.
-      const t = this.t + this.temp.copy(contact).sub(this.pos).dot(this.track.tangentAt(this.t, this.roadDir)) / this.track.length
+      const t = this.t + this.temp.copy(contact).sub(this.pos).dot(this.roadDir) / this.track.length
       const surface = this.surface[index] = grounded
         ? this.track.surfaceAt(t, this.track.lateralOffset(contact, t)) : Surface.Asphalt
       const gravel = surface === Surface.Gravel
@@ -204,7 +206,11 @@ export class Vehicle {
       controller.setWheelSuspensionCompression(index, config.compression * (1 + sink * gravelDamping))
       controller.setWheelSuspensionRelaxation(index, config.relaxation * (1 + sink * gravelDamping))
       // Convert rolling force to a coefficient against velocity, finite at rest.
-      if (grounded) resistance += wheelLoad * rolling[surface] / Math.max(speed, gravel ? ploughSpeed : 1)
+      // Let driven wheels climb out at walking pace without losing high-speed drag.
+      const drag = gravel && this.drive.force && speed < escapeSpeed
+        ? drivenResistance + (rolling[surface] - drivenResistance) * (speed / escapeSpeed) ** 2
+        : rolling[surface]
+      if (grounded) resistance += wheelLoad * drag / Math.max(speed, gravel ? ploughSpeed : 1)
         + (gravel ? ploughDrag * speed : 0)
       // Resolve velocity at the wheel (v + yaw × offset) in its steered frame.
       const across = lateral + yaw * wheel.position.z
@@ -228,6 +234,7 @@ export class Vehicle {
       if (rear && !this.drive.force && !gravel) impulse = Math.max(impulse, maxBrake * config.engineBrake)
       if (rear && hand) impulse = Math.max(impulse, maxBrake * config.handBrake / 2)
       if (gravel) impulse *= gravelBrake
+      if (surface === Surface.Grass) impulse *= grassBrake
       if (holding) impulse = maxBrake / 4
       controller.setWheelSteering(index, turn)
       controller.setWheelEngineForce(index, engine)
@@ -269,7 +276,7 @@ export class Vehicle {
     this.forward.set(0, 0, 1).applyQuaternion(this.rot)
     this.left.set(1, 0, 0).applyQuaternion(this.rot)
     this.velocity.copy(this.body.linvel())
-    this.t = this.track.closestT(this.pos)
+    this.t = this.track.closestT(this.pos, this.t)
     this.pit.updateLimit()
     this.signed = this.velocity.dot(this.forward)
     this.slip = Math.abs(this.velocity.dot(this.left))

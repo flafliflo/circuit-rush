@@ -1,3 +1,4 @@
+import { corridor } from './Clearance'
 import * as T from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { Track } from './Track'
@@ -119,7 +120,11 @@ export class Environment {
     const lamp = new T.Object3D()
     for (let i = 0; i < count; i++) {
       const t = i / count, side = i % 2 ? 1 : -1
-      track.offset(t, side * (track.barrier(t, side) + .6), lamp.position)
+      let distance = track.barrier(t, side)
+      do {
+        distance += 2
+        track.offset(t, side * distance, lamp.position)
+      } while (!corridor(track).clear(lamp.position, flood ? 1.2 : .5))
       const { x, y, z } = lamp.position
       box(scene, 0x383e47, x, y + height / 2 - 1, z, .28, height + 2, .28)
       lamp.position.y += height

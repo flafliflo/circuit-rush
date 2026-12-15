@@ -7,6 +7,7 @@ export const compounds = [
   { name: 'Regen', grip: .85, wear: .002, min: 60, max: 90 }
 ]
 const ambient = 25, cold = 40
+const warmupSeconds = 16, rollingSpeed = 22, maxColdLoss = .08
 const rates = [0, 1, 3]
 
 export function wearGrip(remaining: number) {
@@ -15,7 +16,7 @@ export function wearGrip(remaining: number) {
 export function temperatureGrip(type: Compound, temperature: number) {
   const { min, max } = compounds[type]
   const distance = Math.max(min - temperature, temperature - max, 0)
-  return Math.max(.75, 1 - .004 * distance ** 2)
+  return 1 - Math.min(temperature < min ? maxColdLoss : .25, .002 * distance ** 2)
 }
 
 export class Tires {
@@ -35,9 +36,12 @@ export class Tires {
   step(i: number, slip: number, speed: number, dt: number, rolling = true) {
     const compound = compounds[this.compound]
     const t = this.temperature[i]
-    const heat = .8 * slip * speed
-    const cooling = .05 * (t - ambient) * (1 + .02 * speed)
-    const next = this.temperature[i] = t + (heat - cooling) * dt
+    // Rolling flex heats the carcass even when Rapier reports near-zero wheel slip.
+    const load = rolling ? Math.min(1, speed / rollingSpeed) : 0
+    const operating = (compound.min + compound.max) / 2
+    const equilibrium = ambient + load * (operating - ambient)
+    const scrub = .16 * slip * speed
+    const next = this.temperature[i] = t + ((equilibrium - t) / warmupSeconds + scrub) * dt
     if (rolling && speed > .1) {
       const wear = compound.wear * rates[this.mode] * (1 + .03 * Math.max(0, next - compound.max))
       this.remaining[i] = Math.max(0, this.remaining[i] - wear * dt)

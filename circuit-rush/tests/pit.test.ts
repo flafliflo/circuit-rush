@@ -61,3 +61,17 @@ async function runStop(definition: typeof tracks[number], damaged: boolean) {
     world.free()
   }
 }
+
+it('slows a fast entry progressively and holds the limit', async () => {
+  await R.init()
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const track = new Track(), car = new Vehicle(world, track, 1, 0)
+  car.place(0, track.pitCenter(0))
+  car.velocity.copy(car.forward).multiplyScalar(55)
+  car.pit.updateLimit()
+  expect(car.velocity.length()).toBeGreaterThan(54)
+  expect(car.velocity.length()).toBeLessThan(55)
+  for (let i = 0; i < 200; i++) car.pit.updateLimit()
+  expect(car.velocity.length()).toBeCloseTo(pitLimit)
+  world.free()
+})

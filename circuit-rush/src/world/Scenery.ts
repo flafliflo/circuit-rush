@@ -1,3 +1,4 @@
+import { corridor } from './Clearance'
 import * as T from 'three'
 import { Track } from './Track'
 import { box, batchBoxes, cube, paint } from './TrackBuilder'
@@ -32,6 +33,7 @@ export function paddock(scene: T.Scene, track: Track) {
 
 export function landmarks(scene: T.Scene, track: Track, random: () => number) {
   const { id } = track.definition
+  const grid = corridor(track)
   const bounds = new T.Box3().setFromPoints(track.samples)
   const center = bounds.getCenter(new T.Vector3())
   if (id === 'street' || id === 'coast') {
@@ -87,6 +89,7 @@ export function landmarks(scene: T.Scene, track: Track, random: () => number) {
         block.position.y = height / 2 - 8
         block.scale.set(31, height, 32)
         block.updateMatrix()
+        if (!grid.clear(block.position, 15.5, 16)) continue
         city.setMatrixAt(count++, block.matrix)
       }
     }
@@ -94,7 +97,7 @@ export function landmarks(scene: T.Scene, track: Track, random: () => number) {
     scene.add(city)
   }
   if (id === 'mountain' || id === 'alpenring') {
-    const radius = bounds.getSize(new T.Vector3()).length() / 2 + 140
+    const radius = bounds.getSize(new T.Vector3()).length() / 2 + 300
     for (let i = 0; i < 35; i++) {
       const angle = i * 2 * Math.PI / 35
       const height = 140 + random() * 200
@@ -107,14 +110,19 @@ export function landmarks(scene: T.Scene, track: Track, random: () => number) {
     }
     if (id === 'mountain') {
       const cliffs = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), paint(0x706962), 100)
+      cliffs.count = 0
       const rock = new T.Object3D()
       for (let i = 0; i < 100; i++) {
         const t = .24 + i * .004
-        track.offset(t, track.barrier(t, 1) + 20, rock.position)
+        const edge = track.barrier(t, 1)
+        for (let setback = 26; setback <= 80; setback += 3) {
+          track.offset(t, edge + setback, rock.position)
+          if (grid.clear(rock.position, 23)) break
+        }
         rock.rotation.y = random() * Math.PI
         rock.scale.set(15, 12 + 32 * random(), 17)
         rock.updateMatrix()
-        cliffs.setMatrixAt(i, rock.matrix)
+        if (grid.clear(rock.position, 23)) cliffs.setMatrixAt(cliffs.count++, rock.matrix)
       }
       scene.add(cliffs)
     }
@@ -124,8 +132,9 @@ export function landmarks(scene: T.Scene, track: Track, random: () => number) {
     box(scene, 0x993d28, farm.x, farm.y, farm.z, 22, 23, 40)
     box(scene, 0x393334, farm.x, farm.y + 12, farm.z, 25, 2, 42)
     for (let i = 0; i < 120; i++) {
-      const t = i / 120, p = track.offset(t, -track.barrier(t, -1) - 4)
-      box(scene, 0x406721, p.x, p.y - 1, p.z, 3, 6, 24).lookAt(track.offset(t + .001, -track.barrier(t, -1) - 4))
+      const t = i / 120, p = track.offset(t, -track.barrier(t, -1) - 20)
+      if (!grid.clear(p, 13)) continue
+      box(scene, 0x406721, p.x, p.y - 1, p.z, 3, 6, 24).lookAt(track.offset(t + .001, -track.barrier(t, -1) - 20))
     }
   }
 }

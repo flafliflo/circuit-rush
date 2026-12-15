@@ -124,9 +124,19 @@ export class Track {
     const h = 2 / this.length
     return this.tangentAt(t + h).distanceTo(this.tangentAt(t - h)) / 4
   }
-  closestT(p: Point) {
+  closestT(p: Point, hint?: number) {
     let best = Infinity, k = 0
-    for (let i = 0; i < n; i++) {
+    // A moving vehicle advances at most a few samples between physics ticks.
+    // Fall back to a full search for teleports and distant off-track positions.
+    if (hint !== undefined) {
+      const center = Math.round(wrap(hint) * n)
+      for (let j = -6; j <= 6; j++) {
+        const index = (center + j + n) % n
+        const v = this.samples[index], d = (p.x - v.x) ** 2 + (p.z - v.z) ** 2
+        if (d < best) { best = d; k = index }
+      }
+    }
+    if (best > 144) for (let i = 0; i < n; i++) {
       const v = this.samples[i], d = (p.x - v.x) ** 2 + (p.z - v.z) ** 2
       if (d < best) { best = d; k = i }
     }

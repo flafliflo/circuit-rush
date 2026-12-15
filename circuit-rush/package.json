@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite --configLoader native",
     "build": "tsc && vite build --configLoader native",
-    "test": "vitest run --configLoader native"
+    "test": "vitest run --configLoader native --minWorkers=1 --maxWorkers=2"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.0",

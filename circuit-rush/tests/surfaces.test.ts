@@ -70,8 +70,8 @@ it('rollt aus 100 km/h im Kies bis zum Stillstand und bremst stärker mit Pedal'
     }
     const coast = measure(0), braking = measure(1)
     console.log('Kies m/s²', { coast, braking })
-    expect(coast).toBeGreaterThanOrEqual(2.5)
-    expect(coast).toBeLessThanOrEqual(5)
+    expect(coast).toBeGreaterThanOrEqual(7.8)
+    expect(coast).toBeLessThanOrEqual(9.9)
     expect(braking).toBeGreaterThan(coast)
   } finally {
     world.free()
@@ -88,4 +88,37 @@ it('unterscheidet Randsteine, Gras, Auslauf und Kies auf beiden Seiten', () => {
   expect(mountain.surfaceAt(.21, 9)).toBe(Surface.Grass)
   expect(mountain.surfaceAt(.21, -9)).toBe(Surface.Gravel)
   expect(mountain.slope(.72)).toBeCloseTo(Math.tan(-7 * Math.PI / 180))
+})
+
+it('removes the short Alpenring gravel pocket', () => {
+  const track = new Track()
+  for (const t of [.242, .244, .246]) expect(track.barrier(t, -1)).toBe(15)
+})
+
+it('needs more stopping distance on grass and can drive out of gravel', async () => {
+  await R.init()
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const track = new Track(tracks[1])
+  buildTrack(new Scene(), world, track)
+  const car = new Vehicle(world, track, 1, 0)
+  function distance(surface: Surface, gas: number) {
+    track.surfaceAt = () => surface
+    car.place(.1)
+    const start = car.pos.clone()
+    if (!gas) car.body.setLinvel(car.forward.clone().multiplyScalar(100 / 3.6), true)
+    car.sync()
+    for (let i = 0; i < 480; i++) {
+      car.control(0, gas, 1 - gas)
+      world.step()
+      car.sync()
+      if (!gas && car.speed < .1) break
+    }
+    return start.distanceTo(car.pos)
+  }
+  try {
+    const asphalt = distance(Surface.Asphalt, 0), grass = distance(Surface.Grass, 0)
+    console.log('Bremsweg', { asphalt, grass })
+    expect(grass).toBeGreaterThan(asphalt)
+    expect(distance(Surface.Gravel, 1)).toBeGreaterThan(10)
+  } finally { world.free() }
 })

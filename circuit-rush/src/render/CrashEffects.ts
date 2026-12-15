@@ -104,7 +104,7 @@ export class CrashEffects {
   update(cars: Vehicle[], seconds: number, camera: T.Camera) {
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i], damage = car.damage.zones[Zone.Front]
-      if (damage <= 40) continue
+      if (damage <= 40 || !car.model.cabin.visible) continue
       this.emission[i] += seconds * (damage > 70 ? 10 : 2)
       if (this.emission[i] < 1) continue
       this.emission[i]--

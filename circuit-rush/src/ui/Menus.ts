@@ -31,16 +31,36 @@ const choices = {
   difficulty: ['Leicht', 'Mittel', 'Schwer'], quality: ['Niedrig', 'Mittel', 'Hoch'], rubber: ['Aus', 'Leicht'], assist: ['Aus', 'Normal', 'Stark']
 }
 const labels = { wear: 'Verschleiß', damage: 'Schaden', laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
+const settingsKey = 'circuit-rush.settings.v1'
+const ranges: Record<keyof Settings, [number, number]> = {
+  compound: [0, Compound.Hard], laps: [1, 20], bots: [1, 7], volume: [0, 100],
+  color: [0, 0xffffff], rubber: [0, 1], wear: [0, 2], damage: [0, 2],
+  difficulty: [0, 2], quality: [0, 2], assist: [0, 2]
+}
 export class Menus {
   selected = 0
   root = document.querySelector('main')!
   settings = { ...defaults }
+  private save() {
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify({ track: tracks[this.selected].id, settings: this.settings }))
+    } catch { /* Private browsing or storage quota. Keep the current session playable. */ }
+  }
   constructor(public action: (name: string) => void) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}')
+      this.selected = Math.max(0, tracks.findIndex(track => track.id === saved.track))
+      for (const k of Object.keys(ranges) as (keyof Settings)[]) {
+        const value = saved.settings?.[k], [min, max] = ranges[k]
+        if (Number.isInteger(value) && value >= min && value <= max) Object.assign(this.settings, { [k]: value })
+      }
+    } catch { /* Use defaults if the saved data is unreadable. */ }
     this.root.onclick = e => {
       const key = (e.target as HTMLElement).closest('button')?.value
       if (key === 'tracks') this.trackList()
       else if (key?.startsWith('track-')) {
         this.selected = Number(key.slice(6))
+        this.save()
         this.action('home')
       }
       else if (key === 'options') this.options()
@@ -51,6 +71,7 @@ export class Menus {
   hide() { this.root.hidden = true }
   show(title: string, content: string) {
     if (document.pointerLockElement) document.exitPointerLock()
+    this.root.scrollTop = 0
     this.root.oninput = null
     this.root.hidden = false
     this.root.innerHTML = '<section><small>' + tracks[this.selected].name + ' &nbsp; / &nbsp; ' + previews[this.selected].length + '</small><h1>' + title + '</h1>' + content + '</section>'
@@ -60,7 +81,7 @@ export class Menus {
   <label>Startreifen<select id="startTires">${this.tireChoices(this.settings.compound)}</select></label>
   <button value="start">Rennen starten <span>›</span></button><button value="garage">Garage <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
-    this.root.oninput = e => { this.settings.compound = Number((e.target as HTMLSelectElement).value) }
+    this.root.oninput = e => { this.settings.compound = Number((e.target as HTMLSelectElement).value); this.save() }
   }
   private tireChoices(current: Compound) {
     return compounds.slice(0, Compound.Rain).map(({ name }, i) =>
@@ -92,10 +113,11 @@ export class Menus {
       }).join('') + '</select></label>'
     }
     this.show('Optionen', html + `<label>Lautstärke<input id="volume" type="range" value="${s.volume}"></label>
-  <label>Serienfarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><button value="home">Übernehmen</button>`)
+  <label>Serienfarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><div class="color-note">Die Serienfarbe gilt nur ohne aktives Garagendesign.</div><button value="home">Übernehmen</button>`)
     this.root.oninput = e => {
       const el = e.target as HTMLInputElement
       Object.assign(s, { [el.id]: Number(el.value.replace('#', '0x')) })
+      this.save()
     }
   }
   help() {

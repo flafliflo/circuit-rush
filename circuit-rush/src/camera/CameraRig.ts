@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { box } from '../world/TrackBuilder'
 import R from '@dimforge/rapier3d-compat'
 import type { Input } from '../core/Input'
 import type { Vehicle } from '../vehicle/Vehicle'
@@ -18,6 +19,25 @@ export class CameraRig {
   private springVelocity = new T.Vector3()
   private lateral = new T.Vector3()
   private travel = new T.Vector3()
+  private cockpit = new T.Group()
+  private wheel = new T.Group()
+  private anchor = new T.Vector3()
+  constructor() {
+    const dash = this.cockpit
+    box(dash, 0x253446, 0, .24, .99, 1.75, .23, .38)
+    box(dash, 0x141922, .35, .36, .88, .46, .12, .15)
+    for (let i = 0; i < 9; i++) {
+      const led = box(dash, i < 6 ? 0xcaff28 : 0xff6538, .19 + .04 * i, .39, .8, .029, .012, .01)
+      led.material = led.material.clone()
+      led.material.emissive.setHex(i < 6 ? 0xcaff28 : 0xff6538)
+    }
+    this.wheel.add(new T.Mesh(new T.TorusGeometry(.16, .019, 8, 40), new T.MeshStandardMaterial({ color: 0x373e45 })))
+    box(this.wheel, 0x485261, 0, 0, 0, .3, .038, .025)
+    box(this.wheel, 0x182233, 0, 0, -.015, .105, .08, .04)
+    box(this.wheel, 0xcaff28, 0, .16, 0, .02, .04, .04)
+    this.wheel.position.set(.35, .31, .71)
+    dash.add(this.wheel)
+  }
   private previousMode = -1
 
   // Exact critical damping in the moving car frame avoids speed-dependent camera lag.
@@ -36,6 +56,11 @@ export class CameraRig {
   update(vehicle: Vehicle, foot: T.Vector3 | null, input: Input, elapsed: number, blend: number, menu: boolean) {
     const camera = this.camera, position = vehicle.model.position, rotation = vehicle.model.quaternion, eye = this.eye, target = this.target, direction = this.dir
     vehicle.model.cabin.visible = !!foot || menu || this.mode !== 2
+    if (!vehicle.model.cabin.visible) {
+      if (this.cockpit.parent !== vehicle.model) vehicle.model.add(this.cockpit)
+      this.wheel.rotation.z = -vehicle.steer * 4
+    }
+    this.cockpit.visible = !vehicle.model.cabin.visible
     let fov = 65
     if (menu) {
       eye.set(4.75, 1.55, -6.4).applyQuaternion(rotation).add(position)
@@ -80,6 +105,19 @@ export class CameraRig {
     if (blend < 1 && !foot && !menu) {
       const transition = blend * blend * (3 - 2 * blend)
       camera.position.lerp(this.start, 1 - transition); camera.quaternion.slerp(this.startQ, 1 - transition)
+    }
+    if (!menu && !foot && this.mode < 2) {
+      this.anchor.copy(position)
+      this.anchor.y += .3
+      direction.subVectors(camera.position, this.anchor)
+      const distance = direction.length()
+      this.ray.origin = this.anchor
+      this.ray.dir = direction.normalize()
+      const hit = vehicle.world.castRay(this.ray, distance, true, R.QueryFilterFlags.ONLY_FIXED)
+      if (hit) {
+        camera.position.copy(this.anchor).addScaledVector(direction, Math.max(0, hit.timeOfImpact - .25))
+        if (blend === 1) camera.lookAt(target)
+      }
     }
     if (Math.abs(camera.fov - fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix() }
   }

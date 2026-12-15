@@ -23,6 +23,9 @@ it('steht auf dem Boden, steigt ein und steigt nur unter 5 km/h wieder aus', asy
   key = 'KeyE'
   p.tick()
   expect(p.seated).toBe(true)
+  world.step()
+  const ray = new R.Ray(p.actor.pos.clone().addScaledVector(car.forward, -3), car.forward)
+  expect(world.castRay(ray, 6, true, undefined, undefined, undefined, car.body)).toBeNull()
   car.speed = 5 / 3.6
   p.tick()
   expect(p.seated).toBe(true)
@@ -30,5 +33,25 @@ it('steht auf dem Boden, steigt ein und steigt nur unter 5 km/h wieder aus', asy
   p.tick()
   expect(p.seated).toBe(false)
   expect(p.actor.body.isEnabled()).toBe(true)
+  world.step()
+  expect(world.castRay(ray, 6, true)?.collider).toBe(p.actor.collider)
+  world.free()
+})
+
+it('pulls both chase cameras in front of a static wall', async () => {
+  await R.init()
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const car = new Vehicle(world, new Track(), 1, 0)
+  const wall = car.pos.clone().addScaledVector(car.forward, -3)
+  world.createCollider(R.ColliderDesc.cuboid(10, 6, .15).setTranslation(wall.x, wall.y, wall.z).setRotation(car.rot))
+  world.step()
+  const rig = new CameraRig()
+  for (const mode of [0, 1]) {
+    rig.mode = mode
+    rig.update(car, null, {} as Input, 1 / 60, 1, false)
+    const distance = car.pos.clone().sub(rig.camera.position).dot(car.forward)
+    expect(distance).toBeGreaterThan(2)
+    expect(distance).toBeLessThan(2.85)
+  }
   world.free()
 })

@@ -1,8 +1,10 @@
+import { dt } from '../core/Time'
 import type { Vehicle } from './Vehicle'
 import { Compound } from './Tires'
 
 export enum Repair { None, Aero, Full }
 export const pitLimit = 80 / 3.6
+const limiterDeceleration = 11
 const tireSeconds = 2.5, aeroSeconds = 3, maxService = 15
 
 export function serviceTime(repair: Repair, points: number) {
@@ -34,8 +36,9 @@ export class PitStop {
     this.limited = s >= 0 && s <= track.pitLength
       && track.lateralOffset(pos, t) * track.pitSide > track.width(t) / 2
     if (!this.limited) this.serviced = false
-    if (this.limited && velocity.lengthSq() > pitLimit ** 2) {
-      velocity.setLength(pitLimit)
+    const approach = s >= -14 && s < 0 && track.lateralOffset(pos, t) * track.pitSide > track.width(t) / 2
+    if ((this.limited || approach) && velocity.lengthSq() > pitLimit ** 2) {
+      velocity.setLength(Math.max(pitLimit, velocity.length() - limiterDeceleration * dt))
       body.setLinvel(velocity, true)
     }
   }

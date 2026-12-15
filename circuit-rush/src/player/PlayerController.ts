@@ -35,7 +35,7 @@ export class PlayerController {
     if (this.input.pressed('KeyE')) {
       if (this.seated && this.car.speed < 5 / 3.6) this.exit()
       else if (!this.seated && this.near) {
-        this.actor.body.setEnabled(false); this.actor.model.visible = false
+        this.actor.park()
         this.seated = true; this.blend = 0; this.rig.enter()
       }
     }

@@ -48,17 +48,29 @@ it('maps outward normals in driver coordinates and ignores parking bumps', () =>
   expect(hitZone(-1, .3)).toBe(Zone.Right)
 })
 
-it('locks each zone separately for 250 ms and caps cumulative damage', () => {
+it('tracks the strongest impact per zone separately for 250 ms and caps cumulative damage', () => {
   const d = new Damage()
   expect(d.hit(Zone.Left, 15, 1, 1)).toBe(50)
   expect(d.hit(Zone.Right, 10, -1, 1)).toBe(30)
   for (let i = 0; i < 14; i++) d.tick()
-  expect(d.hit(Zone.Left, 20, 1, 1)).toBe(0)
+  expect(d.hit(Zone.Left, 20, 1, 1)).toBe(20)
   d.tick()
   d.hit(Zone.Left, 20, 1, 1)
   expect(d.zones[Zone.Left]).toBe(100)
   expect(d.lost).toBe(2)
   expect(d.toe).toBe(.06)
+})
+
+it('counts only the peak of a double strike and scales frontal damage', () => {
+  const damage = new Damage()
+  damage.hit(Zone.Left, 8, 1, 1)
+  damage.tick()
+  damage.tick()
+  damage.hit(Zone.Left, 22, 1, 1)
+  expect(damage.points).toBe(damagePoints(22))
+  const front = [75, 100, 130].map(speed => collision(speed).car.damage.zones[Zone.Front])
+  expect(front[2]).toBeGreaterThan(front[1])
+  expect(front[1]).toBeGreaterThan(front[0])
 })
 
 it('50 km/h wall strike dents only the front and bends the splitter', () => {

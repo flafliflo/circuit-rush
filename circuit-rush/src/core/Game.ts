@@ -44,12 +44,12 @@ export class Game {
   private effects?: TireEffects
   private world = new R.World({ x: 0, y: -9.81, z: 0 })
   private time = new Time()
-  private track = new Track()
+  private menus = new Menus(action => this.action(action))
+  private track = new Track(tracks[this.menus.selected])
   private line = new RacingLine(this.track)
   private environment: Environment
   private rig = new CameraRig()
   private input = new Input(this.renderer.domElement)
-  private menus = new Menus(action => this.action(action))
   private hud = new Hud(this.track)
   private audio = new EngineSound()
   private cars: Vehicle[] = []
@@ -124,7 +124,13 @@ export class Game {
         pit.start(Number(tires.value), Number(action.slice(8)))
       }
       this.selectingService = false
+      this.hud.root.hidden = false
       this.menus.hide()
+      return
+    }
+    if (action === 'resume' && this.selectingService) {
+      this.menus.pit(this.player.car)
+      this.audio.start()
       return
     }
     this.selectingService = false
@@ -189,6 +195,7 @@ export class Game {
       const pit = p.car.pit
       if (this.state === 'Racing' && p.seated && pit.ready && !this.selectingService) {
         this.selectingService = true
+        this.hud.root.hidden = true
         this.menus.pit(p.car)
       }
       if (!this.selectingService && !pit.remaining) p.tick()

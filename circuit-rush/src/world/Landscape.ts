@@ -1,3 +1,4 @@
+import { corridor, normalizedBounds } from './Clearance'
 import * as T from 'three'
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js'
 import { assets, surface } from '../render/Assets'
@@ -29,6 +30,7 @@ function instances(scene: T.Scene, name: string, transforms: T.Matrix4[], colors
 }
 
 export function landscape(scene: T.Scene, track: Track, random: () => number) {
+  const grid = corridor(track)
   const noise = new SimplexNoise({ random })
   const { id, startT, pitLane } = track.definition
   const dunes = id === 'desert', water = id === 'street' || id === 'coast'
@@ -36,7 +38,7 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
   const size = bounds.getSize(new T.Vector3()), center = bounds.getCenter(new T.Vector3())
   const plane = new T.PlaneGeometry(size.x, size.z, Math.ceil(size.x / 8), Math.ceil(size.z / 8))
     .rotateX(-Math.PI / 2).translate(center.x, 0, center.z)
-  const point = new T.Vector3()
+  const point = new T.Vector3(), road = new T.Vector3()
   const { position, uv } = plane.attributes
   const colors = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
   const earth = new T.Color(0x98785a)
@@ -47,9 +49,9 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
     point.set(x, 0, z)
     const t = track.closestT(point)
     const lateral = track.lateralOffset(point, t)
-    const road = track.pointAt(t, point)
+    track.pointAt(t, road)
     const clearance = Math.hypot(x - road.x, z - road.z) - track.barrier(t, lateral)
-    const fade = T.MathUtils.smoothstep(clearance, 8, 110)
+    const fade = dunes && !grid.clear(point, 12) ? 0 : T.MathUtils.smoothstep(clearance, 8, 110)
     const hill = noise.noise(x / 100, z / 100)
     const relief = dunes ? 12 + 12 * Math.sin(x / 37 + hill * 2) : id === 'street' ? 0 : 8 + hill * 17
     const land = road.y - 1.8 + fade * relief
@@ -73,6 +75,13 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
   const trees: T.Matrix4[] = []
   const shades: T.Color[] = []
   const count = id === 'street' ? 0 : graphics.trees[2]
+  const tree = normalizedBounds(dunes ? undefined : assets.models.get('pine_trees'))
+  const footprint = new T.Box3(), extent = new T.Vector3()
+  function fits(bounds: T.Box3) {
+    dummy.updateMatrix()
+    footprint.copy(bounds).applyMatrix4(dummy.matrix).getSize(extent)
+    return grid.clear(dummy.position, extent.x / 2, extent.z / 2)
+  }
   while (trees.length < count) {
     // Anchor each tree to a terrain vertex, including on slopes.
     const index = Math.floor(random() * position.count)
@@ -84,7 +93,7 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
       Math.abs(offset) > 155 || water && dummy.position.z < 0) continue
     dummy.rotation.y = random() * Math.PI * 2
     dummy.scale.setScalar((id === 'speed' ? 16 : 9) + 13 * random())
-    dummy.updateMatrix()
+    if (!fits(tree)) continue
     trees.push(dummy.matrix.clone())
     shades.push(id === 'country' ? new T.Color(1.5, 1.35, .45) : new T.Color().setRGB(.65 + random() * .5, .8 + random() * .5, .75 + random()))
   }
@@ -110,21 +119,39 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
 
   const cones: T.Matrix4[] = []
   const tires: T.Matrix4[] = []
+  const cone = normalizedBounds(assets.models.get('traffic_cone'))
+  const stack = normalizedBounds(assets.models.get('tire_stack'))
+  const { widthSegments: nx, heightSegments: nz } = plane.parameters
+  function roadside(t: number, side: number, bounds: T.Box3, list: T.Matrix4[]) {
+    for (let distance = 2; distance <= 40; distance += 2) {
+      track.offset(t, side * (track.barrier(t, side) + distance), dummy.position)
+      if (!fits(bounds)) continue
+      // Interpolate on the same triangle as PlaneGeometry, including banked turns.
+      const u = (dummy.position.x - planeOrigin.x) * nx / size.x
+      const v = (dummy.position.z - planeOrigin.z) * nz / size.z
+      const x = Math.floor(u), z = Math.floor(v), a = z * (nx + 1) + x
+      const dx = u - x, dz = v - z
+      const b = position.getY(a + 1), c = position.getY(a + nx + 1)
+      dummy.position.y = dx + dz <= 1
+        ? position.getY(a) * (1 - dx - dz) + b * dx + c * dz
+        : position.getY(a + nx + 2) * (dx + dz - 1) + b * (1 - dz) + c * (1 - dx)
+      dummy.updateMatrix()
+      list.push(dummy.matrix.clone())
+      return
+    }
+  }
+  const planeOrigin = new T.Vector3().fromBufferAttribute(position, 0)
   dummy.scale.setScalar(.85)
   for (let z = -80; z <= 80; z += 8) {
     const t = startT + z / track.length, side = pitLane.side === 'left' ? 1 : -1
-    track.offset(t, side * (track.barrier(t, side) + 1), dummy.position)
-    dummy.updateMatrix()
-    cones.push(dummy.matrix.clone())
+    roadside(t, side, cone, cones)
   }
   dummy.scale.setScalar(1.15)
   for (let distance = 0; distance < track.length; distance += 4) {
     const progress = distance / track.length
     const bank = track.slope(progress)
     if (Math.abs(bank) < .048) continue
-    track.offset(progress, Math.sign(bank) * (track.barrier(progress, bank) + .3), dummy.position)
-    dummy.updateMatrix()
-    tires.push(dummy.matrix.clone())
+    roadside(progress, Math.sign(bank), stack, tires)
   }
   instances(scene, 'traffic_cone', cones)
   instances(scene, 'tire_stack', tires)

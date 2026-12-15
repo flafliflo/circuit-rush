@@ -11,7 +11,6 @@ export const alpenring: TrackDefinition = {
     { from: 0.099, to: 0.112, side: 'right', depth: 30 },
     { from: 0.118, to: 0.166, side: 'right', depth: 35 },
     { from: 0.183, to: 0.216, side: 'left', depth: 30 },
-    { from: 0.243, to: 0.245, side: 'right', depth: 30 },
     { from: 0.296, to: 0.312, side: 'right', depth: 30 },
     { from: 0.32, to: 0.382, side: 'right', depth: 30 },
     { from: 0.388, to: 0.423, side: 'right', depth: 30 },

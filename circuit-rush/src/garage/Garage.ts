@@ -43,20 +43,24 @@ export class Garage {
   private tool = 0
   private history: string[] = []
   private cursor = 0
+  private saved: string
   private dirty = false
 
   constructor(base: Design, close: () => void) {
     this.d = structuredClone(base)
-    this.history.push(JSON.stringify(base))
+    this.saved = JSON.stringify(base)
+    this.history.push(this.saved)
     this.root.className = 'garage'
     const panel = document.createElement('div'), view = document.createElement('div')
     panel.className = 'workbench'
     view.className = 'studio'
     const title = document.createElement('header')
     title.innerHTML = '<small>Circuit Rush / Garage</small>'
-    title.append(button('Zurück',close))
+    title.append(button('Zurück',() => {
+      if (JSON.stringify(this.d) === this.saved || confirm('Ungespeicherte Änderungen verwerfen?')) close()
+    }))
     const actions = document.createElement('nav')
-    actions.append(button('↶ Zurück',() => this.undo(-1)),button('↷ Wiederholen',() => this.undo(1)),
+    actions.append(button('Rückgängig',() => this.undo(-1)),button('Wiederholen',() => this.undo(1)),
       button('Speichern & aktivieren',() => this.save(this.slot),true))
     this.fields.className = 'fields'
     panel.append(title,this.bar,this.fields,this.status,actions)
@@ -103,12 +107,13 @@ export class Garage {
     this.refresh()
   }
 
-  private persist(next: Library) {
+  private persist(next: Library, loaded = next.active) {
     try {
       saveLibrary(next)
       this.library = next
-      this.slot = next.active
-      this.status.textContent = this.slot < 0 ? 'Serienfarbe aktiv' : 'Design ' + (this.slot+1) + ' aktiv'
+      this.slot = loaded
+      if (loaded >= 0) this.saved = JSON.stringify(next.slots[loaded].design)
+      this.status.textContent = next.active < 0 ? 'Serienfarbe aktiv' : 'Design ' + (next.active+1) + ' aktiv'
       this.refresh()
     } catch {
       this.status.textContent = 'Speichern fehlgeschlagen – lokalen Speicher prüfen.'
@@ -217,6 +222,7 @@ export class Garage {
       this.row(button('Als neues Design speichern',() => this.save(-1)))
       this.library.slots.forEach(({ design,preview },i) => {
         const b = button('Design ' + (i+1) + (this.library.active === i ? ' · aktiv' : ''),() => {
+          this.saved = JSON.stringify(design)
           this.slot = i
           this.d = structuredClone(design)
           this.commit()
@@ -225,11 +231,11 @@ export class Garage {
         const image = document.createElement('img')
         if (preview) { image.src = preview; b.prepend(image) }
         this.row(b,button('Löschen',() => {
+          if (!confirm('Design ' + (i+1) + ' löschen?')) return
+          const loaded = this.slot === i ? -1 : this.slot > i ? this.slot - 1 : this.slot
           const { active, slots } = this.library
           this.persist({ v:1, active: active === i ? -1 : active > i ? active-1 : active,
-            slots: slots.filter((_,n) => i !== n) })
-          this.slot = -1
-          this.refresh()
+            slots: slots.filter((_,n) => i !== n) }, loaded)
         }))
       })
       this.fields.append('Vorschau anklicken zum Laden. Speichern überschreibt den geladenen Platz.')

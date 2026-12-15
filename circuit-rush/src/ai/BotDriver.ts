@@ -12,6 +12,10 @@ import { dt } from '../core/Time'
 const passAdvantage = 5
 const followSeconds = .32
 const reactionSeconds = .28
+const obstacleBrake = 6, bypassSpeed = 8.5, bypassClearance = 3.6
+const progressThreshold = 6
+const slowVehicleSpeed = 5, bypassStart = 38, bypassEnd = 7, brakingBuffer = 18
+const launchGrace = 2, launchSpeed = 9
 const gravelSpeed = 8
 const startingTires = [Compound.Soft, Compound.Medium, Compound.Hard]
 const pitThreshold = .35, strategyDistance = 320, latestApproach = 30
@@ -35,6 +39,39 @@ export class BotDriver {
   private dir = new Vector3()
   private ray = new R.Ray(new Vector3(), this.dir)
   private stuck = 0
+  private progress = 0
+  private obstacle: Vehicle | null = null
+  private lane = 0
+  private avoidStopped() {
+    const { car, line } = this, track = line.track
+    const horizon = bypassStart + car.speed * reactionSeconds + car.speed ** 2 / (2 * obstacleBrake)
+    let nearest = horizon
+    let obstacle: Vehicle | null = null
+    for (const rival of line.traffic) {
+      if (rival === car || rival.speed > slowVehicleSpeed || this.clock < launchGrace && car.speed < launchSpeed) continue
+      const delta = rival.t - car.t
+      const gap = (delta - Math.round(delta)) * track.length
+      if (gap < (rival === this.obstacle ? -bypassEnd : 0) || gap >= nearest) continue
+      if (Math.abs(track.lateralOffset(rival.pos, rival.t)) > track.width(rival.t) / 2 + 1) continue
+      nearest = gap
+      obstacle = rival
+    }
+    if (obstacle && obstacle !== this.obstacle) {
+      const offset = track.lateralOffset(obstacle.pos, obstacle.t)
+      const margin = track.width(obstacle.t) / 2 - 1.3
+      let left = margin - offset, right = margin + offset
+      for (const other of line.traffic) {
+        if (other === car || other === obstacle || other.pos.distanceToSquared(obstacle.pos) > 144) continue
+        const d = track.lateralOffset(other.pos, other.t) - offset
+        if (d > 0) left = Math.min(left, d - 2.4)
+        else right = Math.min(right, -d - 2.4)
+      }
+      this.lane = offset + (left > right ? bypassClearance : -bypassClearance)
+      this.passing = null
+    }
+    this.obstacle = obstacle
+    return obstacle ? nearest : Infinity
+  }
   private avoidance = 0
   private passing: R.RigidBody | null = null
   private passOffset = 0
@@ -135,19 +172,25 @@ export class BotDriver {
     this.clock += dt
     if (this.drivePit(finished)) return
     if (this.lastT - t > .5) this.mistake = Math.random() < traits.errorChance ? Math.random() : -1
+    const delta = t - this.lastT
+    const advance = (delta - Math.round(delta)) * line.track.length
+    // A placement or a return from pit control starts a fresh measurement.
+    if (Math.abs(advance) > progressThreshold) this.progress = this.stuck = 0
+    else this.progress += advance
     this.lastT = t
-    if (this.stuck >= 2 && this.stuck <= 3.5 || car.signed < 1 || car.forward.dot(line.track.tangentAt(t, this.target)) < -.15) this.stuck += dt
-    else if (this.stuck < 2 || this.stuck > 3.5) this.stuck = 0
-    if (this.stuck > 6) { car.place(); this.stuck = 0 }
+    this.stuck += dt
+    if (this.progress >= progressThreshold) this.progress = this.stuck = 0
+    if (this.stuck > 6) { car.place(); this.progress = this.stuck = 0 }
+    const obstacleGap = this.avoidStopped()
     const distance = 6 + .45 * v, look = t + distance / line.track.length
     const center = this.sense(0), left = this.sense(.262), right = this.sense(-.262)
     const free = Math.max(left, right), side = left === right ? (line.track.lateralOffset(car.pos, t) > 0 ? -1 : 1) : left > right ? 1 : -1
-    const pass = this.planPass(left, right)
+    const pass = this.obstacle ? 0 : this.planPass(left, right)
     // Hold parallel lanes while side by side. Yield to a car already ahead
     // before the two trajectories converge at turn-in.
     let desired = pass, follow = Infinity
     for (const rival of line.traffic) {
-      if (rival === car) continue
+      if (rival === car || rival === this.obstacle) continue
       const gap = (rival.t - t - Math.round(rival.t - t)) * line.track.length
       this.dir.copy(rival.pos).sub(car.pos)
       if (gap < -5 || gap > 12 + v * .55 || this.dir.lengthSq() > 1600) continue
@@ -164,14 +207,19 @@ export class BotDriver {
     const noise = .35 * Math.sin(this.clock * .68 + this.id * 4)
     const margin = line.track.width(look) / 2 - 1.4
     const gravel = car.surface.includes(Surface.Gravel)
-    const offset = gravel ? 0 : clamp(line.offsets[line.index(look)] + this.avoidance + noise, -margin, margin)
+    const bypass = obstacleGap < bypassStart
+    const offset = bypass ? clamp(this.lane, -margin, margin) : gravel ? 0 : clamp(line.offsets[line.index(look)] + this.avoidance + noise, -margin, margin)
     line.track.offset(look, offset, this.target).sub(car.pos).normalize()
     const steer = pursuit(car.left.dot(this.target), distance) / steeringLimit(v)
     let speed = finished ? 12 : line.speeds[line.index(t + v * reactionSeconds / line.track.length)] * traits.skill
     if (Math.abs(t - this.mistake) < .006) speed += 4
-    if (center < 3 || isFinite(center) && free <= center) speed = Math.min(speed, v - 5 + traits.aggression)
+    if (!bypass && (center < 3 || isFinite(center) && free <= center)) speed = Math.min(speed, v - 5 + traits.aggression)
     if (car.tires.compound === Compound.Hard) speed *= hardPace
     if (car.damage.severe) speed *= .72
+    if (this.obstacle) {
+      const brakingRoom = Math.max(0, obstacleGap - brakingBuffer - v * reactionSeconds)
+      follow = Math.min(follow, Math.sqrt(bypassSpeed ** 2 + 2 * obstacleBrake * brakingRoom))
+    }
     speed = Math.min(speed, follow)
     if (gravel) speed = Math.min(speed, gravelSpeed)
     const pedal = this.pi.update(speed - v)

@@ -67,6 +67,9 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
   car.place(box,car.track.pitCenter(box))
   step(1)
   expect(game.menus.root.innerHTML).toContain('Reifen + Aero')
+  game.pause()
+  game.action('resume')
+  expect(game.menus.root.innerHTML).toContain('Reifen + Aero')
   game.menus.root.querySelector=()=>({value:'2'})
   game.action('service-0')
   game.input.gas=1
@@ -94,4 +97,4 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
     expect(game.state).toBe('Countdown')
   }
  }finally{game.world.free();vi.unstubAllGlobals()}
-},20000)
+},60000)

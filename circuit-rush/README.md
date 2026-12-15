@@ -67,6 +67,8 @@ Das Autosymbol neben dem Tacho zeigt Front, Heck und beide Seiten in Grün, ab 2
 
 **R** setzt das Auto auf die Strecke zurück. Der Schaden bleibt bis zum Neustart des Rennens bestehen.
 
+Strecke, Startreifen und alle Menüeinstellungen bleiben im lokalen Browserspeicher erhalten. Beim Löschen eines Designs und beim Verlassen der Garage mit ungespeicherten Änderungen fragt das Spiel nach.
+
 ## Reifen und Boxenstopp
 
 Wähle im Hauptmenü die **Startreifen**. Unter **Einstellungen** kannst du 1 bis 20 Runden und den **Verschleiß** einstellen. **Normal** ist voreingestellt. **Schnell** verdreifacht den Abrieb für kurze Rennen. Bei **Aus** bleibt das Profil erhalten, die Temperatur beeinflusst weiterhin die Haftung.
@@ -77,9 +79,9 @@ Wähle im Hauptmenü die **Startreifen**. Unter **Einstellungen** kannst du 1 bi
 | M · Mittel | 95–125 °C | Ausgewogen |
 | H · Hart | 110–140 °C | Weniger Grip, längste Haltbarkeit |
 
-Neue Reifen starten bei 40 °C. Die vier Balken am Autosymbol zeigen das Restprofil jedes Reifens. Blau bedeutet zu kalt, Grün im Temperaturfenster und Rot zu heiss. Unter 30 % Restprofil fällt der Grip stärker ab. Bots starten auf verschiedenen Mischungen und steuern bei weniger als 35 % Restprofil oder schwerem Schaden die Box an.
+Neue Reifen starten bei 40 °C und erreichen bei Renntempo meist innerhalb der ersten Runde ihr Temperaturfenster. Im Stand kühlen sie wieder ab. Die vier Balken am Autosymbol zeigen das Restprofil jedes Reifens. Blau bedeutet zu kalt, Grün im Temperaturfenster und Rot zu heiss. Unter 30 % Restprofil fällt der Grip stärker ab. Bots starten auf verschiedenen Mischungen und steuern bei weniger als 35 % Restprofil oder schwerem Schaden die Box an.
 
-Folge an der Start-Ziel-Geraden der gelben Markierung zur Boxengasse. In Porto Lumen und Cala Serena liegt sie rechts, sonst links. Der Begrenzer hält automatisch höchstens **80 km/h**. Bremse im gelben Rechteck mit grünem Mittelstreifen bis zum Stillstand. Wähle die Mischung und den Service, während das Rennen weiterläuft.
+Folge an der Start-Ziel-Geraden der gelben Markierung zur Boxengasse. In Porto Lumen und Cala Serena liegt sie rechts, sonst links. Der Begrenzer bremst bei der Einfahrt schrittweise auf **80 km/h**. Bremse schon vor der Einfahrt ab. Bremse im gelben Rechteck mit grünem Mittelstreifen bis zum Stillstand. Wähle die Mischung und den Service, während das Rennen weiterläuft.
 
 - **Nur Reifen** dauert 2,5 Sekunden und behebt Platten.
 - **Reifen + Aero** dauert 5,5 Sekunden und repariert Dellen sowie Front- und Heckteile.
@@ -89,7 +91,7 @@ Sobald der Fortschrittsbalken verschwindet, gib Gas und folge der Markierung zur
 
 ## Fahrgefühl und Grafik
 
-Ohne Gas bremst der Motor mit. Unter 3 km/h hält das Auto selbstständig an. Zum Driften in die Kurve einlenken, kurz die Handbremse ziehen und wieder Gas geben. Nach dem Loslassen baut sich die Haftung hinten über 1,2 Sekunden wieder auf. Auf Gras und Kies haben die Reifen weniger Grip.
+Ohne Gas bremst der Motor mit. Unter 3 km/h hält das Auto selbstständig an. Zum Driften in die Kurve einlenken, kurz die Handbremse ziehen und wieder Gas geben. Nach dem Loslassen baut sich die Haftung hinten über 1,2 Sekunden wieder auf. Auf Gras verlängert sich der Bremsweg. Im Kies sinken die Räder ein und das Auto verzögert schon ohne Gas mit rund 0,9 g. Mit Gas kannst du langsam wieder herausfahren.
 
 Die **Lenkhilfe** in den Einstellungen regelt das automatische Gegenlenken und stabilisiert das Auto bei zu starker Drehung. **Aus** deaktiviert beide Hilfen, **Normal** ist voreingestellt, **Stark** greift kräftiger ein. Die Tastatur baut Lenkeinschlag und Gas allmählich auf. Am Gamepad reagiert der Stick direkter.
 
@@ -103,3 +105,7 @@ npm test
 ```
 
 Vite schreibt die statische Ausgabe nach `dist`. Über einen lokalen HTTP-Server bereitstellen. Die Tests umfassen auch eine Simulation der Fahrzeuge mit Rapier ohne Grafikausgabe. Die CC0-Modelle, Texturen und das HDR-Panorama liegen lokal unter `public/assets/`. [Quellen und Lizenzen](public/assets/CREDITS.md) sind dort dokumentiert. Fehlen Dateien, verwendet das Spiel prozedurale Ersatzgrafiken oder lässt einzelne Dekorationen weg. Der Klang entsteht im Spiel.
+
+### Streckenprüfung
+
+`npm test` prüft unter anderem alle sieben Strecken mit fünf Fahrzeugen, die Reifentemperaturen beim Rundenabschluss und das Ausweichen vor stehenden Autos. Für die zusätzliche Prüfung der Modellgrenzen mit den lokalen GLB-Dateien im Spielordner `node tests/sweep/run.cjs geo 0 1 2 3 4 5 6` ausführen. Die Ergebnisse stehen in `tests/sweep/geo0.json` bis `geo6.json`. Starttor und Werbetafeln sind absichtlich am Streckenrand montiert und werden separat gezählt.
