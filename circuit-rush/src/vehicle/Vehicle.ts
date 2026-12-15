@@ -6,11 +6,14 @@ import { Drivetrain } from './Drivetrain'
 import { config, steeringLimit } from './VehicleConfig'
 import { dt } from '../core/Time'
 import { counterSteer, rampSteering, sideStiffness, smootherstep, targetYaw } from './Handling'
+import { Damage, DamageMode, wheelSide } from './Damage'
 const up = new V(0, 1, 0), zero = new V()
 // Indexed by Surface. Runoff uses the same compound as the racing surface.
 const gripScale = [1, .45, .55, .85, .6, 1]
 const stiffnessScale = [1, .4, .35, .9, .6, 1]
 const rolling = [.015, .08, .4, .02, .05, .015]
+const punctureRadius = .85, punctureGrip = .5, punctureStiffness = .4
+const axleRadius = .05, axleGrip = .3, scrapeResistance = .6
 const wheelLoad = config.mass * 9.81 / 4
 const sinkDepth = .05, sinkTime = .5, gravelDamping = .45
 // Braking adds about 0.5 g to the 0.4 g gravel resistance.
@@ -21,6 +24,8 @@ export class Vehicle {
   body: R.RigidBody
   controller: R.DynamicRayCastVehicleController
   model: CarModel
+  readonly chassis: R.Collider
+  readonly damage: Damage
   drive = new Drivetrain()
   pos = new V()
   prev = new V()
@@ -40,7 +45,8 @@ export class Vehicle {
   steer = 0
   gas = 0
   resets = 0
-  constructor(public world: R.World, public track: Track, public color: number, slot: number, opponent = false) {
+  constructor(public world: R.World, public track: Track, public color: number, slot: number, opponent = false, mode = DamageMode.Full) {
+    this.damage = new Damage(mode)
     this.model = new CarModel(color, opponent, track.night)
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setCanSleep(false).setAngularDamping(1.4).setCcdEnabled(true))
     // Mass properties are local to the collider, which sits below the body origin.
@@ -51,7 +57,9 @@ export class Vehicle {
       .setMassProperties(config.mass, massCenter, config.inertia, new Quaternion())
       .setFriction(.18)
       .setCollisionGroups(0x0002ffff)
-    world.createCollider(chassis, this.body)
+      .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS)
+      .setContactForceEventThreshold(config.mass * 3 * 9.81)
+    this.chassis = world.createCollider(chassis, this.body)
     const car = this.controller = world.createVehicleController(this.body)
     car.indexUpAxis = 1; car.setIndexForwardAxis = 2
     for (let i = 0; i < 4; i++) {
@@ -59,9 +67,7 @@ export class Vehicle {
       car.setWheelSuspensionStiffness(i, config.spring)
       car.setWheelSuspensionCompression(i, config.compression)
       car.setWheelSuspensionRelaxation(i, config.relaxation)
-      car.setWheelMaxSuspensionTravel(i, config.travel)
-      car.setWheelFrictionSlip(i, i < 2 ? config.frontGrip : config.rearGrip)
-      car.setWheelSideFrictionStiffness(i, config.side)
+      this.applyGrip(i, Surface.Asphalt, 1, config.side)
       const p = car.wheelChassisConnectionPointCs(i)!
       this.model.wheels[i].position.set(p.x, p.y - config.rest, p.z)
     }
@@ -86,6 +92,7 @@ export class Vehicle {
   private recovery = 1
   private roadDir = new V()
   private normal = new V()
+  private aeroForce = new V()
   private suspension = new Float64Array(4)
   private wheelSpin = new Float64Array(4)
   readonly contacts = Array.from({ length: 4 }, () => new V())
@@ -95,6 +102,20 @@ export class Vehicle {
   private phase = 0
   grounded = 0
   braking = false
+
+  private applyGrip(i: number, surface: Surface, traction: number, lateral: number) {
+    const { damage, controller } = this
+    const lost = damage.full && !!(damage.lost & (1 << i))
+    const flat = damage.full && !!(damage.flats & (1 << i))
+    const alignment = damage.full ? 1 - .003 * damage.zones[wheelSide(i)] : 1
+    const grip = (i < 2 ? config.frontGrip : config.rearGrip) * gripScale[surface] * traction
+    controller.setWheelFrictionSlip(i, lost ? axleGrip : grip * (flat ? punctureGrip : 1))
+    controller.setWheelSideFrictionStiffness(i, lateral * stiffnessScale[surface] * alignment * (flat ? punctureStiffness : 1))
+    const radius = lost ? axleRadius : config.radius * (flat ? punctureRadius : 1)
+    controller.setWheelRadius(i, radius)
+    controller.setWheelMaxSuspensionTravel(i, lost ? 0 : config.travel)
+    return radius
+  }
 
   private stabilize(first: number, stiffness: number) {
     const second = first + 1
@@ -146,14 +167,18 @@ export class Vehicle {
     }
 
     this.phase = (this.phase + dt * frequency) % 1
-    let resistance = config.drag * speed
+    const spoilerGone = this.damage.spoilerGone
+    power *= this.damage.power
+    let resistance = config.drag * speed * (spoilerGone ? 1.02 : 1)
     const down = this.grounded ? config.mass * config.downforce * Math.min(1, speed / config.aeroSpeed) ** 2 : 0
     const holding = !this.drive.force && speed < config.holdSpeed
     const maxBrake = config.brake * dt
     for (let index = 0; index < 4; index++) {
       const rear = index >= 2
       const wheel = this.model.wheels[index]
-      const turn = rear ? 0 : this.steer
+      const turn = rear ? 0 : this.steer + this.damage.toe
+      const lost = this.damage.full && !!(this.damage.lost & (1 << index))
+      if (lost && this.grounded) resistance += scrapeResistance * wheelLoad / Math.max(1, speed)
       const grounded = this.grounded & (1 << index)
       const contact = this.contacts[index]
       // Project from the chassis sample, accounting for wheelbase and yaw.
@@ -176,13 +201,16 @@ export class Vehicle {
       const longitudinal = along * Math.cos(turn) + across * Math.sin(turn)
       const transverse = across * Math.cos(turn) - along * Math.sin(turn)
       const alpha = Math.atan2(transverse, Math.abs(longitudinal))
+      const side = rear ? Math.min(slide ? config.slideSide : 1, 1 - drift * (1 - config.driftSide)) : 1
+      const tractionScale = rear ? 1 - drift * (1 - config.driftGrip) : 1
+      const radius = this.applyGrip(index, surface, tractionScale, sideStiffness(alpha) * side)
       const rotation = controller.wheelRotation(index) ?? 0
-      const tread = (rotation - this.wheelSpin[index]) * config.radius / dt
+      const tread = (rotation - this.wheelSpin[index]) * radius / dt
       this.wheelSpin[index] = rotation
       // Rapier derives spin from road speed. Include transverse scrub in combined slip.
       const slip = Math.hypot(Math.abs(tread) - Math.abs(longitudinal), transverse) / Math.max(5, speed)
       const traction = 1 - clamp((slip - config.tractionLimit) / config.tractionRange, 0, .7)
-      const engine = rear && !hand ? this.drive.force * power * (gravel ? config.gravel : surface === Surface.Grass ? config.grass : 1) * traction / 2 : 0
+      const engine = rear && !hand && !lost ? this.drive.force * power * (gravel ? config.gravel : surface === Surface.Grass ? config.grass : 1) * traction / 2 : 0
       let impulse = this.drive.brake * (rear ? 1 - config.bias : config.bias) / 2
       if (slip > config.absLimit) impulse *= config.absPower
       // Each rear tire contributes its own engine-braking impulse.
@@ -190,17 +218,17 @@ export class Vehicle {
       if (rear && hand) impulse = Math.max(impulse, maxBrake * config.handBrake / 2)
       if (gravel) impulse *= gravelBrake
       if (holding) impulse = maxBrake / 4
-      const grip = gripScale[surface] * (rear ? config.rearGrip : config.frontGrip)
-      const side = rear ? Math.min(slide ? config.slideSide : 1, 1 - drift * (1 - config.driftSide)) : 1
       controller.setWheelSteering(index, turn)
       controller.setWheelEngineForce(index, engine)
       controller.setWheelBrake(index, impulse)
-      controller.setWheelFrictionSlip(index, rear ? grip * (1 - drift * (1 - config.driftGrip)) : grip)
-      controller.setWheelSideFrictionStiffness(index, sideStiffness(alpha) * side * stiffnessScale[surface])
       this.skidding[index] = rear && hand ? 1 : slip
       wheel.rotation.set(rotation, turn, 0, 'YXZ')
     }
-    body.addForce(this.temp.copy(this.velocity).multiplyScalar(-resistance).addScaledVector(up, -down), true)
+    body.addForce(this.temp.copy(this.velocity).multiplyScalar(-resistance), true)
+    if (spoilerGone) {
+      this.temp.copy(this.pos).addScaledVector(this.forward, config.base / 2)
+      body.addForceAtPoint(this.aeroForce.set(0, -down / 2, 0), this.temp, true)
+    } else body.addForce(this.temp.copy(up).multiplyScalar(-down), true)
     controller.updateVehicle(dt, R.QueryFilterFlags.ONLY_FIXED)
     this.grounded = 0
     for (let index = 0; index < 4; index++) {
@@ -231,7 +259,7 @@ export class Vehicle {
     this.signed = this.velocity.dot(this.forward)
     this.slip = Math.abs(this.velocity.dot(this.left))
     const speed = this.velocity.length()
-    this.impact = Math.max(0, this.speed - speed - 1)
+    this.impact = this.impact > .01 ? this.impact * .84 : 0
     this.speed = speed; this.t = this.track.closestT(this.pos)
   }
   render(alpha: number) {

@@ -123,7 +123,7 @@ export class TireEffects {
         const surface = car.surface[wheel]
         const gravel = surface === Surface.Gravel
         const dust = gravel || surface === Surface.Grass
-        if (car.speed < 4 || !(car.grounded & (1 << wheel)) ||
+        if (!car.model.wheels[wheel].visible || car.speed < 4 || !(car.grounded & (1 << wheel)) ||
           (!dust && car.skidding[wheel] < graphics.smokeThreshold)) {
           this.active[slot] = 0
           continue

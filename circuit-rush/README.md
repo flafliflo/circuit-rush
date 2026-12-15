@@ -43,6 +43,18 @@ npm run dev
 
 Während du aussteigst, läuft das Rennen weiter. Passiere die acht Sektoren in der richtigen Reihenfolge. Die persönliche Bestzeit bleibt für jede Strecke separat im lokalen Browserspeicher. Unter **Einstellungen** kannst du Runden, Gegnerzahl, Schwierigkeit, Aufholhilfe, Grafik, Lautstärke und Wagenfarbe wählen.
 
+## Crashs und Schaden
+
+Unter **Einstellungen → Schaden** gilt dieselbe Auswahl für dich und alle Bots.
+
+- **Voll** (Standard) bringt Dellen, abfallende Teile und spürbare Folgen. Frontschäden kosten bis zu 50 % Motorleistung. Seitentreffer verziehen die Spur und verringern den Grip. Ohne Heckspoiler fehlt hinten Abtrieb und der Luftwiderstand steigt. Stark beschädigte Bots fahren langsamer.
+- **Nur optisch** zeigt die Schäden, lässt das Fahrverhalten aber unverändert.
+- **Aus** speichert keinen Schaden. Aufprall, Funken, Ton und Kameraruck bleiben erhalten.
+
+Das Autosymbol neben dem Tacho zeigt Front, Heck und beide Seiten in Grün, ab 25 Punkten in Gelb und ab 60 in Rot. Rote Reifensymbole zeigen einen Platten an, dunkle ein verlorenes Rad. Harte Treffer können Reifen beschädigen. Bei mehr als 90 Punkten Seitenschaden kann ein Rad abreissen und die Achse schleift. Rauch und bei schweren Motorschäden kleine Flammen kommen aus der Haube.
+
+**R** setzt das Auto auf die Strecke zurück. Der Schaden bleibt bis zum Neustart des Rennens bestehen.
+
 ## Fahrgefühl und Grafik
 
 Ohne Gas bremst der Motor mit. Unter 3 km/h hält das Auto selbstständig an. Zum Driften in die Kurve einlenken, kurz die Handbremse ziehen und wieder Gas geben. Nach dem Loslassen baut sich die Haftung hinten über 1,2 Sekunden wieder auf. Auf Gras und Kies haben die Reifen weniger Grip.

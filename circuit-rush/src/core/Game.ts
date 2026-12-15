@@ -7,6 +7,8 @@ import { Track } from '../world/Track'
 import { buildTrack } from '../world/TrackBuilder'
 import { Environment } from '../world/Environment'
 import { CameraRig } from '../camera/CameraRig'
+import { Crashes } from '../vehicle/Crashes'
+import { CrashEffects } from '../render/CrashEffects'
 import { Vehicle } from '../vehicle/Vehicle'
 import { PlayerController } from '../player/PlayerController'
 import { RacingLine } from '../ai/RacingLine'
@@ -41,6 +43,8 @@ export class Game {
   private hud = new Hud(this.track)
   private audio = new EngineSound()
   private cars: Vehicle[] = []
+  private crashEffects = assets.ready ? new CrashEffects(this.scene) : undefined
+  private crashes = new Crashes(this.world, this.scene, this.cars, this.crashEffects)
   private bots: BotDriver[] = []
   private player!: PlayerController
   private race!: RaceManager
@@ -75,10 +79,13 @@ export class Game {
     this.pipeline?.dispose()
     this.pipeline = undefined
     this.environment.dispose(this.scene)
+    this.crashes.dispose()
     this.world.free()
     this.world = new R.World({ x: 0, y: -9.81, z: 0 })
     this.world.timestep = dt
     this.scene = new T.Scene()
+    if (assets.ready) this.crashEffects = new CrashEffects(this.scene)
+    this.crashes = new Crashes(this.world, this.scene, this.cars, this.crashEffects)
     this.track = new Track(tracks[this.menus.selected])
     this.line = new RacingLine(this.track)
     this.hud.root.remove()
@@ -94,6 +101,7 @@ export class Game {
       this.menus.hide(); this.hud.root.hidden = false; this.audio.start(); return
     }
     const s = this.menus.settings, home = action === 'home'
+    this.crashes.reset()
     this.player?.actor.dispose()
     for (const car of this.cars) car.dispose()
     this.line.traffic.length = 0
@@ -123,7 +131,7 @@ export class Game {
     this.environment.quality(this.renderer, s.quality)
     this.resize()
     for (let i = 0; i <= s.bots; i++) {
-      const car = new Vehicle(this.world, this.track, i ? colors[i - 1] : s.color, i ? i - 1 : s.bots, i > 0)
+      const car = new Vehicle(this.world, this.track, i ? colors[i - 1] : s.color, i ? i - 1 : s.bots, i > 0, s.damage)
       this.cars.push(car); this.scene.add(car.model)
       this.bots.push(new BotDriver(car, this.line, i, s.difficulty))
     }
@@ -166,7 +174,7 @@ export class Game {
       else if (i || this.state === 'Finished') this.bots[i].tick((r.player.progress - driver.progress) * this.track.length, !!s.rubber, isFinite(driver.finish))
       else car.control(input.steer, input.gas, input.brake, input.hand, 1, true, true, input.analogSteer, s.assist, input.analogGas)
     }
-    this.world.step()
+    this.crashes.step()
     for (let i = 0; i < this.cars.length; i++) {
       const c = this.cars[i]; c.sync()
       if (running) {
@@ -212,7 +220,10 @@ export class Game {
       this.hud.draw(this.cars, r, hint, count, p.seated)
       this.audio.update(this.cars, p.seated, this.menus.settings.volume)
     }
-    if (!home) this.effects?.update(this.cars, seconds)
+    if (!home) {
+      this.effects?.update(this.cars, seconds)
+      this.crashEffects?.update(this.cars, seconds, this.rig.camera)
+    }
     this.pipeline?.render(seconds, p.car.speed)
   }
 }

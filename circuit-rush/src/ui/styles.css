@@ -37,6 +37,8 @@ section p{color:#e5edf8;text-shadow:0 2px 4px #0009}
 section button{transition:transform .12s ease,background .12s}
 section footer{color:#ccd7e3;letter-spacing:1.5px}
 .times{white-space:pre;min-width:185px;font-size:14px;line-height:1.8}
+.damage{bottom:4%;right:calc(3% + min(22vw,205px) + 26px);padding:7px}
+.damage svg{display:block;width:clamp(32px,5vw,54px)}
 .meter svg{display:block;width:100%}
 .meter progress{accent-color:var(--lime)}
 .meter small{letter-spacing:.04em}

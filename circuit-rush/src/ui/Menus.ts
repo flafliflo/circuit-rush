@@ -19,13 +19,14 @@ const previews = tracks.map(definition => {
 })
 import { RaceManager } from '../race/RaceManager'
 export const format = (s: number) => !isFinite(s) ? '–:––,––' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + String(Math.floor(s * 100) % 100).padStart(2, '0')
-export const defaults = { laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
+export const defaults = { damage: 2, laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
 export type Settings = typeof defaults
 const choices = {
+  damage: ['Aus', 'Nur optisch', 'Voll'],
   laps: Array.from({ length: 10 }, (_, i) => i + 1), bots: [1, 2, 3, 4, 5, 6, 7],
   difficulty: ['Leicht', 'Mittel', 'Schwer'], quality: ['Niedrig', 'Mittel', 'Hoch'], rubber: ['Aus', 'Leicht'], assist: ['Aus', 'Normal', 'Stark']
 }
-const labels = { laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
+const labels = { damage: 'Schaden', laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
 export class Menus {
   selected = 0
   root = document.querySelector('main')!

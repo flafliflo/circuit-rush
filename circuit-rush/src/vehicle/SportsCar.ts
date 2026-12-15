@@ -2,6 +2,7 @@ import * as T from 'three'
 import { assets, radialTexture } from '../render/Assets'
 import { config } from './VehicleConfig'
 
+import { subdivide, type Bodywork } from './Bodywork'
 type Part = { geometry: T.BufferGeometry, finish: string, wheel: number }
 const templates = new Map<string, Part[]>()
 const glass = new T.MeshStandardMaterial({
@@ -22,7 +23,7 @@ export function contactShadow() {
   return shadow.clone()
 }
 
-// Bake the two different GLB coordinate systems once. Clones share vertex buffers.
+// Bake and subdivide each GLB template once. Only wheels share live buffers.
 function parts(name: string) {
   const cached = templates.get(name)
   if (cached) return cached
@@ -74,14 +75,14 @@ function parts(name: string) {
         part.scale(config.track / (2 * halfTrack), config.radius / radius, config.base / (front - rear))
         part.translate(0, -.29, 0)
       }
-      result.push({ geometry: part, finish, wheel })
+      result.push({ geometry: wheel < 0 ? subdivide.modify(part) : part, finish, wheel })
     }
   })
   templates.set(name, result)
   return result
 }
 
-export function installSportsCar(body: T.Group, wheels: T.Group[], opponent: boolean,
+export function installSportsCar(body: T.Group, bodywork: Bodywork, wheels: T.Group[], opponent: boolean,
   paint: T.MeshPhysicalMaterial, brake: T.MeshStandardMaterial) {
   const template = parts(opponent ? 'sports_car_white' : 'sports_car')
   if (!template.length) return false
@@ -93,6 +94,7 @@ export function installSportsCar(body: T.Group, wheels: T.Group[], opponent: boo
     const mesh = new T.Mesh(part.geometry, materials[part.finish] ?? paint)
     mesh.receiveShadow = mesh.castShadow = true
     const parent = part.wheel < 0 ? body : wheels[part.wheel]
+    if (part.wheel < 0) bodywork.addPanel(mesh, true)
     parent.add(mesh)
   }
   return true

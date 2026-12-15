@@ -3,10 +3,12 @@ import { box, paint } from '../world/TrackBuilder'
 import { config } from './VehicleConfig'
 import { assets } from '../render/Assets'
 import { contactShadow, installSportsCar } from './SportsCar'
+import { Bodywork } from './Bodywork'
 const headlight = new T.MeshStandardMaterial({ emissive: 0xfff5df, emissiveIntensity: 5 })
 const tyre = new T.CylinderGeometry(config.radius, config.radius, .28, 24).rotateZ(Math.PI / 2)
 const rim = new T.CylinderGeometry(.215, .215, .29, 16).rotateZ(Math.PI / 2)
 export class CarModel extends T.Group {
+  readonly bodywork = new Bodywork()
   wheels: T.Group[] = []
   cabin = new T.Group()
   lights: T.Mesh[] = []
@@ -24,6 +26,7 @@ export class CarModel extends T.Group {
   }
 
   dispose() {
+    this.bodywork.dispose()
     this.lacquer.dispose()
     this.brake.dispose()
     this.removeFromParent()
@@ -49,7 +52,10 @@ export class CarModel extends T.Group {
       this.shadow = contactShadow()
       this.add(this.shadow)
       this.add(this.cabin)
-      if (installSportsCar(this.cabin, this.wheels, opponent, this.lacquer, this.brake)) return
+      if (installSportsCar(this.cabin, this.bodywork, this.wheels, opponent, this.lacquer, this.brake)) {
+        this.bodywork.install(this.cabin, this.lacquer, opponent)
+        return
+      }
     }
     const dark = 0x101722, glass = 0x253a4c
     box(this, dark, 0, -.22, 0, 1.92, .14, 4.28)
@@ -61,11 +67,10 @@ export class CarModel extends T.Group {
     box(this.cabin, glass, 0, .434, .62, 1.57, .11, .81).rotation.x = .68
     box(this.cabin, glass, 0, .44, -1.05, 1.56, .11, .67).rotation.x = -.8
     box(this.cabin, color, 0, .715, -.26, 1.6, .09, 1.24)
-    box(this, dark, 0, .6, -1.87, 2.02, .08, .35)
+    for (const child of this.children) if (child instanceof T.Mesh && child !== this.shadow) this.bodywork.addPanel(child)
+    this.bodywork.install(this.cabin, this.lacquer, opponent, true)
     box(this, dark, 0, -.01, -2.095, 1.78, .23, .04)
     for (const s of [-1, 1]) {
-      box(this, dark, .63 * s, .44, -1.85, .06, .32, .17)
-      box(this, color, .98 * s, .39, .56, .23, .12, .17)
       const lamp = box(this, 0xd6faff, .65 * s, .12, 2.092, .46, .08, .035)
       if (night) lamp.material = headlight
       this.lights.push(box(this, 0xff202e, .59 * s, .04, -2.125, .53, .08, .04))

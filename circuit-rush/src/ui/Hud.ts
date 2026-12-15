@@ -9,6 +9,8 @@ export class Hud {
  route=new Path2D()
  colors=new Map<number,string>()
  private ctx=this.map.getContext('2d')!
+ private damage=document.createElement('div')
+ private lastDamage=-1
  private needle!:SVGElement
  private revs!:HTMLProgressElement
  private speed=-1
@@ -30,7 +32,16 @@ export class Hud {
   this.map.width=this.map.height=320
   for(const p of track.samples)this.route.lineTo(view.x(p.x),view.y(p.z))
   this.route.closePath()
-  this.root.append(this.map)
+  this.damage.className='damage panel'
+  this.damage.innerHTML=`<svg viewBox="0 0 58 92" role="img" aria-label="Schaden und Reifen">
+   <path d="M11 27V12Q11 3 20 3H38Q47 3 47 12V27L38 23H20Z"/>
+   <path d="M11 66L20 70H38L47 66V81Q47 89 39 89H19Q11 89 11 81Z"/>
+   <path d="M11 30L19 27V66L11 62Z"/><path d="M47 30L39 27V66L47 62Z"/>
+   <rect x="50" y="15" width="7" height="18" rx="3"/><rect x="1" y="15" width="7" height="18" rx="3"/>
+   <rect x="50" y="60" width="7" height="18" rx="3"/><rect x="1" y="60" width="7" height="18" rx="3"/>
+   <rect x="22" y="34" width="14" height="24" rx="4" fill="#8592a4"/>
+  </svg>`
+  this.root.append(this.map,this.damage)
   document.body.append(this.root)
  }
  draw(cars:Vehicle[],race:RaceManager,hint:string,count:string,seated:boolean){
@@ -60,6 +71,19 @@ export class Hud {
    this.gear=c.drive.gear;meter.children[1].children[0].textContent=this.gear<0?'R':String(this.gear)
   }
   this.revs.value=c.drive.rpm
+  const d=c.damage
+  const hidden=!seated||!d.mode
+  if(this.damage.hidden!==hidden)this.damage.hidden=hidden
+  let status=d.flats|(d.lost<<4)
+  for(let i=0;i<4;i++)status=status*3+(d.zones[i]>=60?2:d.zones[i]>=25?1:0)
+  if(status!==this.lastDamage){
+   this.lastDamage=status
+   const shapes=this.damage.children[0].children
+   for(let i=0;i<4;i++){
+    shapes[i].setAttribute('fill',d.zones[i]>=60?'#ff4949':d.zones[i]>=25?'#ffc736':'#68e999')
+    shapes[4+i].setAttribute('fill',d.lost&(1<<i)?'#35191c':d.flats&(1<<i)?'#ff4949':'#bac6d6')
+   }
+  }
   const ctx=this.ctx
   ctx.clearRect(0,0,320,320)
   ctx.lineWidth=13;ctx.strokeStyle='#101722';ctx.stroke(this.route)

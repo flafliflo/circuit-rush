@@ -31,7 +31,8 @@ export class EngineSound {
  private squeal!:GainNode
  private distances=new Float32Array(8)
  private d=new Vector3()
- private lastHit=0
+ private crash!: GainNode
+ private lastHit=-1
  start(){
   if(this.ctx){void this.ctx.resume();return}
   const ctx=this.ctx=new AudioContext()
@@ -53,6 +54,12 @@ export class EngineSound {
   gravel.frequency.value = 1100
   src.connect(gravel)
   this.crunch = roadSound(gravel)
+  const metal = ctx.createBiquadFilter()
+  metal.type = 'bandpass'
+  metal.frequency.value = 850
+  metal.Q.value = .65
+  src.connect(metal)
+  this.crash = roadSound(metal)
   this.strike = roadSound(src)
   const curb = ctx.createOscillator()
   curb.type = 'sawtooth'
@@ -102,6 +109,11 @@ export class EngineSound {
     this.strike.gain.exponentialRampToValueAtTime(.001, t + .045)
   }
   this.squeal.gain.setTargetAtTime(Math.min(.55,Math.max(0,p.slip-1.6)*.085),t,.03)
-  if(p.impact>1.25&&t-this.lastHit>.22){this.lastHit=t;this.beep(145,true)}
+  if (p.impact > 1.25 && t - this.lastHit > .22) {
+    this.lastHit = t
+    this.beep(145, true)
+    this.crash.gain.setValueAtTime(Math.min(1.5, p.impact * .14), t)
+    this.crash.gain.exponentialRampToValueAtTime(.001, t + .35)
+  }
  }
 }

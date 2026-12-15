@@ -111,6 +111,7 @@ export class BotDriver {
     let speed = finished ? 12 : line.speeds[line.index(t + v * reactionSeconds / line.track.length)] * traits.skill
     if (Math.abs(t - this.mistake) < .006) speed += 4
     if (center < 3 || isFinite(center) && free <= center) speed = Math.min(speed, v - 5 + traits.aggression)
+    if (car.damage.severe) speed *= .72
     speed = Math.min(speed, follow)
     if (gravel) speed = Math.min(speed, gravelSpeed)
     const pedal = this.pi.update(speed - v)
