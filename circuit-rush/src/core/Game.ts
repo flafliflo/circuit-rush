@@ -1,0 +1,199 @@
+import * as T from 'three'
+import R from '@dimforge/rapier3d-compat'
+import { Time, dt } from './Time'
+import { Input } from './Input'
+import { Track } from '../world/Track'
+import { buildTrack } from '../world/TrackBuilder'
+import { Environment } from '../world/Environment'
+import { CameraRig } from '../camera/CameraRig'
+import { Vehicle } from '../vehicle/Vehicle'
+import { PlayerController } from '../player/PlayerController'
+import { RacingLine } from '../ai/RacingLine'
+import { BotDriver } from '../ai/BotDriver'
+import { RaceManager } from '../race/RaceManager'
+import { Menus } from '../ui/Menus'
+import { Hud } from '../ui/Hud'
+import { EngineSound } from '../audio/EngineSound'
+import '../ui/styles.css'
+
+import { assets } from '../render/Assets'
+import { createRenderer, Pipeline } from '../render/Pipeline'
+import { TireEffects } from '../render/TireEffects'
+
+type State = 'Loading' | 'MainMenu' | 'Paddock' | 'Grid' | 'Countdown' | 'Racing' | 'Finished'
+const colors = [0xff393f, 0x408dff, 0xffab12, 0xe7eff5, 0xa267ff, 0x04e3cf, 0xec5082]
+const recordKey = 'circuit-rush.alpenring.v1'
+export class Game {
+  private state: State = 'Loading'
+  private paused = false
+  private scene = new T.Scene()
+  private renderer = createRenderer(false)
+  private pipeline?: Pipeline
+  private effects?: TireEffects
+  private world = new R.World({ x: 0, y: -9.81, z: 0 })
+  private time = new Time()
+  private track = new Track()
+  private line = new RacingLine(this.track)
+  private environment: Environment
+  private rig = new CameraRig()
+  private input = new Input(this.renderer.domElement)
+  private menus = new Menus(action => this.action(action))
+  private hud = new Hud(this.track)
+  private audio = new EngineSound()
+  private cars: Vehicle[] = []
+  private bots: BotDriver[] = []
+  private player!: PlayerController
+  private race!: RaceManager
+  private tangent = new T.Vector3()
+  private record = Infinity
+  private last = 0
+  private uiTime = 0
+  private repaint = false
+  constructor() {
+    document.body.prepend(this.renderer.domElement)
+    if (assets.ready) this.effects = new TireEffects(this.scene)
+    this.world.timestep = dt
+    buildTrack(this.scene, this.world, this.track)
+    this.environment = new Environment(this.scene, this.renderer, this.track)
+    try { this.record = Number(localStorage.getItem(recordKey)) || Infinity } catch { }
+    this.action('home')
+    window.onresize = this.resize
+    window.addEventListener('blur', () => this.pause())
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause() })
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement && !this.player.seated) this.pause()
+    })
+    this.renderer.setAnimationLoop(this.frame)
+  }
+  private resize = () => {
+    this.renderer.setSize(innerWidth, innerHeight)
+    this.rig.camera.aspect = innerWidth / innerHeight
+    this.rig.camera.updateProjectionMatrix()
+    this.pipeline?.resize()
+  }
+  private action(action: string) {
+    this.paused = false; this.input.clear()
+    if (action === 'resume') {
+      this.menus.hide(); this.hud.root.hidden = false; this.audio.start(); return
+    }
+    const s = this.menus.settings, home = action === 'home'
+    this.state = home ? 'MainMenu' : 'Paddock'
+    if (home) { this.audio.mute(); this.menus.home(this.record) }
+    else { this.audio.start(); this.menus.hide() }
+    this.hud.root.hidden = home
+    if (assets.ready && this.pipeline?.quality !== s.quality) {
+      const previous = this.pipeline
+      previous?.dispose()
+      // MSAA and the default depth buffer are immutable WebGL context options.
+      if (previous && (!previous.quality || !s.quality)) {
+        const old = this.renderer
+        old.setAnimationLoop(null)
+        this.renderer = createRenderer(!s.quality)
+        old.domElement.replaceWith(this.renderer.domElement)
+        this.input.bindCanvas(this.renderer.domElement)
+        old.dispose()
+        old.forceContextLoss()
+        this.renderer.setAnimationLoop(this.frame)
+      }
+      this.pipeline = new Pipeline(this.scene, this.rig.camera, this.renderer, s.quality)
+    }
+    this.effects?.reset(s.quality)
+    this.environment.quality(this.renderer, s.quality)
+    this.resize()
+    this.player?.actor.dispose()
+    for (const car of this.cars) car.dispose()
+    this.cars.length = this.bots.length = 0
+    for (let i = 0; i <= s.bots; i++) {
+      const car = new Vehicle(this.world, this.track, i ? colors[i - 1] : s.color, i ? i - 1 : s.bots, i > 0)
+      this.cars.push(car); this.scene.add(car.model)
+      this.bots.push(new BotDriver(car, this.line, i, s.difficulty))
+    }
+    this.race = new RaceManager(s.laps, this.cars.map(c => c.t), this.track.length)
+    this.player = new PlayerController(this.cars[0], this.rig, this.input)
+    this.scene.add(this.player.actor.model); this.player.actor.model.visible = !home
+    this.pipeline?.refreshMaterials()
+    this.world.step()
+    this.repaint = false; this.uiTime = 0
+  }
+  private pause() {
+    if (this.paused || this.state === 'MainMenu' || this.state === 'Finished') return
+    this.paused = true; this.audio.mute(); this.hud.root.hidden = true; this.menus.pause()
+  }
+  private tick = () => {
+    const input = this.input, r = this.race, p = this.player, s = this.menus.settings
+    if (this.paused || this.state === 'MainMenu') return
+    if (this.state !== 'Finished') {
+      p.tick()
+      if (p.seated && input.pressed('KeyC') && p.blend === 1) this.rig.mode = (this.rig.mode + 1) % 4
+      if (this.state !== 'Racing') {
+        if (!p.seated) { this.state = 'Paddock'; r.countdown = 3 }
+        else if (p.blend < 1) this.state = 'Grid'
+        else {
+          if (this.state === 'Grid') this.audio.beep(540)
+          this.state = 'Countdown'
+          const count = Math.ceil(r.countdown)
+          r.advance(dt)
+          if (count !== Math.ceil(r.countdown)) this.audio.beep(r.countdown ? 540 : 1040)
+          if (!r.countdown) this.state = 'Racing'
+        }
+      }
+    }
+    const running = this.state === 'Racing' || this.state === 'Finished'
+    if (running) r.advance(dt)
+    if (this.state === 'Racing' && p.seated && input.pressed('KeyR')) p.car.place()
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i], driver = r.drivers[i]
+      if (!running || (!i && !p.seated && this.state !== 'Finished')) car.control(0, 0, 1)
+      else if (i || this.state === 'Finished') this.bots[i].tick((r.player.progress - driver.progress) * this.track.length, !!s.rubber, isFinite(driver.finish))
+      else car.control(input.steer, input.gas, input.brake, input.hand, 1, true, true, input.analogSteer, s.assist, input.analogGas)
+    }
+    this.world.step()
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i]; c.sync()
+      if (running) {
+        const d = c.speed > 1 ? c.forward.dot(this.track.tangentAt(c.t, this.tangent)) * Math.sign(c.signed) : 0
+        const prev = r.drivers[i].finish
+        r.sample(i, c.t, d, dt)
+        if (prev !== r.drivers[i].finish) this.repaint = true
+      }
+    }
+    input.clear()
+    if (!running) return
+    r.rank()
+    if (r.player.best < this.record) {
+      this.record = r.player.best
+      try { localStorage.setItem(recordKey, String(this.record)) } catch { }
+    }
+    if (isFinite(r.player.finish)) {
+      if (this.state !== 'Finished') { this.state = 'Finished'; this.hud.root.hidden = true; this.audio.mute(); this.rig.mode = 1 }
+      if (this.repaint) { this.menus.results(r); this.repaint = false }
+    }
+  }
+  private frame = (now: number) => {
+    const seconds = Math.min(.1, (now - this.last) * .001)
+    this.last = now
+    const input = this.input, p = this.player, r = this.race
+    input.poll()
+    if (input.pressed('Escape')) {
+      if (this.paused) this.action('resume')
+      else this.pause()
+    }
+    const a = this.time.advance(now, this.tick)
+    if (this.paused || this.state === 'MainMenu' || this.state === 'Finished') input.clear()
+    if (this.paused) return
+    const home = this.state === 'MainMenu', done = this.state === 'Finished'
+    for (let i = 0; i < this.cars.length; i++)this.cars[i].render(a)
+    const foot = p.actor.model.position.lerpVectors(p.actor.prev, p.actor.pos, a)
+    this.rig.update(p.car, p.seated || done ? null : foot, input, seconds, done ? 1 : p.blend, home)
+    this.environment.follow(p.car.model.position)
+    if (!home && !done && now >= this.uiTime) {
+      this.uiTime = now + 33
+      const hint = p.seated ? '' : p.near ? 'E  ·  Einsteigen' : 'WASD  ·  Zur Fahrertür'
+      const count = this.state === 'Countdown' ? String(Math.ceil(r.countdown)) : this.state === 'Racing' && r.time < 1 ? 'LOS!' : ''
+      this.hud.draw(this.cars, r, hint, count, p.seated)
+      this.audio.update(this.cars, p.seated, this.menus.settings.volume)
+    }
+    if (!home) this.effects?.update(this.cars, seconds)
+    this.pipeline?.render(seconds, p.car.speed)
+  }
+}

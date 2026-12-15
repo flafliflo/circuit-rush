@@ -1,0 +1,62 @@
+import { RaceManager } from '../race/RaceManager'
+export const format = (s: number) => !isFinite(s) ? '–:––,––' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + String(Math.floor(s * 100) % 100).padStart(2, '0')
+export const defaults = { laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
+export type Settings = typeof defaults
+const choices = {
+  laps: Array.from({ length: 10 }, (_, i) => i + 1), bots: [1, 2, 3, 4, 5, 6, 7],
+  difficulty: ['Leicht', 'Mittel', 'Schwer'], quality: ['Niedrig', 'Mittel', 'Hoch'], rubber: ['Aus', 'Leicht'], assist: ['Aus', 'Normal', 'Stark']
+}
+const labels = { laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
+export class Menus {
+  root = document.querySelector('main')!
+  settings = { ...defaults }
+  constructor(public action: (name: string) => void) {
+    this.root.onclick = e => {
+      const key = (e.target as HTMLElement).closest('button')?.value
+      if (key === 'options') this.options()
+      else if (key === 'help') this.help()
+      else if (key) this.action(key)
+    }
+  }
+  hide() { this.root.hidden = true }
+  show(title: string, content: string) {
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.root.hidden = false
+    this.root.innerHTML = '<section><small>ALPENRING &nbsp; / &nbsp; 2,065 KM</small><h1>' + title + '</h1>' + content + '</section>'
+  }
+  home(record: number) {
+    this.show('Circuit<br><em>Rush</em>', `<p>${this.settings.laps} Rd. &nbsp; / &nbsp; ${this.settings.bots + 1} Fahrzeuge &nbsp; / &nbsp; ${choices.difficulty[this.settings.difficulty]}</p>
+  <button value="start">Rennen starten <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
+  <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
+  }
+  options() {
+    const s = this.settings
+    let html = ''
+    for (const k of Object.keys(choices) as Array<keyof typeof choices>) {
+      html += '<label>' + labels[k] + '<select id="' + k + '">' + choices[k].map((v, i) => {
+        const val = typeof v === 'number' ? v : i
+        return '<option value="' + val + '" ' + (s[k] === val ? 'selected' : '') + '>' + v + '</option>'
+      }).join('') + '</select></label>'
+    }
+    this.show('Optionen', html + `<label>Lautstärke<input id="volume" type="range" value="${s.volume}"></label>
+  <label>Autofarbe<input id="color" type="color" value="#${s.color.toString(16).padStart(6, '0')}"></label><button value="home">Übernehmen</button>`)
+    this.root.oninput = e => {
+      const el = e.target as HTMLInputElement
+      s[el.id as keyof Settings] = Number(el.value.replace('#', '0x'))
+    }
+  }
+  help() {
+    this.show('Tasten', `<p>Gas / Bremse im Stand 0,4 s halten für Rückwärtsgang<br><b>W / S · ↑ / ↓ · RT / LT</b></p>
+  <p>Lenken · Zu Fuß bewegen<br><b>A / D · ← / → · WASD · Stick</b></p>
+  <p>Handbremse / Springen &nbsp; <b>Leertaste · A</b><br>Sprinten &nbsp; <b>Shift · LB</b><br>Blick drehen &nbsp; <b>Klick + Maus</b></p>
+  <p>Ein- / Aussteigen &nbsp; <b>E · Y</b><br>Kamera &nbsp; <b>C · RB</b><br>Zurücksetzen &nbsp; <b>R · Back</b><br>Pause &nbsp; <b>Esc · Start</b></p><button value="home">Zurück</button>`)
+  }
+  pause() {
+    this.show('Pause', '<button value="resume">Weiter</button>' + this.actions)
+  }
+  actions = '<button value="start">Neustart</button><button value="home">Hauptmenü</button>'
+  results(race: RaceManager) {
+    this.show(race.player.position + '. Platz', `<p>Gesamt &nbsp; ${format(race.player.finish)} &nbsp; / &nbsp; Bestzeit &nbsp; ${format(race.player.best)}</p>
+  <table><tr><th>Pl.</th><th>Fahrer</th><th>Gesamt</th><th>Beste Rd.</th></tr>${race.order.map(r => `<tr class="${r.id ? '' : 'me'}"><td>${r.position}</td><td>${r.name}</td><td>${isFinite(r.finish) ? format(r.finish) : 'im Rennen'}</td><td>${format(r.best)}</td></tr>`).join('')}</table>` + this.actions)
+  }
+}

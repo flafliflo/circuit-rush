@@ -1,0 +1,49 @@
+# Circuit Rush
+
+Fahre auf dem Alpenring gegen bis zu sieben Computergegner. Die Vorgabe sind drei Runden gegen fünf Gegner auf der mittleren Stufe.
+
+## Start unter Windows
+
+Öffne PowerShell im Projektordner. Die Abhängigkeiten sind bereits vorhanden. Verwende Node.js 22.13 oder neuer und einen aktuellen Chrome oder Edge mit aktiviertem WebGL 2.
+
+```powershell
+npm run dev
+```
+
+Öffne die von Vite angezeigte lokale Adresse. Wähle **Rennen starten**. Du stehst neben der Fahrertür auf dem letzten Startplatz. Drücke **E** und warte auf **LOS!**. Vor dem Start bleibt das Auto stehen.
+
+## Steuerung
+
+| Aktion | Tastatur und Maus | Gamepad |
+| --- | --- | --- |
+| Gehen | WASD | Linker Stick |
+| Sprinten | Umschalt | LB |
+| Springen | Leertaste | A |
+| Zu Fuß umsehen | Ins Bild klicken, Maus bewegen | – |
+| Einsteigen oder unter 5 km/h aussteigen | E | Y |
+| Gas geben | W oder ↑ | RT |
+| Bremsen, im Stand 0,4 s für den Rückwärtsgang halten | S oder ↓ | LT |
+| Lenken | A / D oder ← / → | Linker Stick |
+| Handbremse | Leertaste | A |
+| Kamera wechseln | C | RB |
+| Auto auf die Strecke setzen | R | Back |
+| Pause und Fortsetzen | Esc | Start |
+
+Während du aussteigst, läuft das Rennen weiter. Passiere die acht Sektoren in der richtigen Reihenfolge. Die persönliche Bestzeit bleibt im lokalen Browserspeicher. Unter **Einstellungen** kannst du Runden, Gegnerzahl, Schwierigkeit, Aufholhilfe, Grafik, Lautstärke und Wagenfarbe wählen.
+
+## Fahrgefühl und Grafik
+
+Ohne Gas bremst der Motor mit. Unter 3 km/h hält das Auto selbstständig an. Zum Driften in die Kurve einlenken, kurz die Handbremse ziehen und wieder Gas geben. Nach dem Loslassen baut sich die Haftung hinten über 1,2 Sekunden wieder auf. Auf Gras und Kies haben die Reifen weniger Grip.
+
+Die **Lenkhilfe** in den Einstellungen regelt das automatische Gegenlenken und stabilisiert das Auto bei zu starker Drehung. **Aus** deaktiviert beide Hilfen, **Normal** ist voreingestellt, **Stark** greift kräftiger ein. Die Tastatur baut Lenkeinschlag und Gas allmählich auf. Am Gamepad reagiert der Stick direkter.
+
+**Niedrig** nutzt MSAA ohne Nachbearbeitung oder Schatten. **Mittel** ergänzt dynamische Schatten, SMAA und Bloom. **Hoch** erhöht die Sichtweite der Schatten und ergänzt Umgebungsverdeckung. Die Stufe bestimmt auch Auflösung, Baumzahl und Partikelmenge.
+
+## Prüfung
+
+```powershell
+npm run build
+npm test
+```
+
+Vite schreibt die statische Ausgabe nach `dist`. Über einen lokalen HTTP-Server bereitstellen. Die Tests umfassen auch eine Simulation der Fahrzeuge mit Rapier ohne Grafikausgabe. Die CC0-Modelle, Texturen und das HDR-Panorama liegen lokal unter `public/assets/`. [Quellen und Lizenzen](public/assets/CREDITS.md) sind dort dokumentiert. Fehlen Dateien, verwendet das Spiel prozedurale Ersatzgrafiken oder lässt einzelne Dekorationen weg. Der Klang entsteht im Spiel.
