@@ -1,6 +1,7 @@
 export const graphics = {
   pixelRatio: [1, 1.25, 2],
   trees: [100, 230, 320],
+  precipitation: [0, 8000, 18000],
   particles: [40, 120, 200],
   marks: 2000,
   markLifetime: 18,

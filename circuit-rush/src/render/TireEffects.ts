@@ -23,6 +23,7 @@ export class TireEffects {
   private colors = dynamic(capacity, 4)
   private lives = new Float32Array(capacity)
   private particle = 0
+  private spray = false
   private limit = capacity
   private vertices = dynamic(markCount * 4, 3)
   private ink = dynamic(markCount * 4, 4)
@@ -65,6 +66,7 @@ export class TireEffects {
   }
 
   reset(quality: number) {
+    this.spray = quality > 0
     this.limit = graphics.particles[quality]
     this.points.geometry.setDrawRange(0, this.limit)
     this.particle = this.segment = 0
@@ -123,8 +125,9 @@ export class TireEffects {
         const surface = car.surface[wheel]
         const gravel = surface === Surface.Gravel
         const dust = gravel || surface === Surface.Grass
+        const spray = this.spray && wheel >= 2 && car.water[wheel] > .3 && car.speed > 15 && !dust
         if (!car.model.wheels[wheel].visible || car.speed < 4 || !(car.grounded & (1 << wheel)) ||
-          (!dust && car.skidding[wheel] < graphics.smokeThreshold)) {
+          (!spray && !dust && car.skidding[wheel] < graphics.smokeThreshold)) {
           this.active[slot] = 0
           continue
         }
@@ -143,16 +146,17 @@ export class TireEffects {
         const previous = this.last[slot]
         const distance = point.distanceToSquared(previous)
         if (this.active[slot] && distance < .05) continue
-        if (!dust && this.active[slot] && distance < 16) this.mark(point, previous, car.left)
+        if (!spray && !dust && this.active[slot] && distance < 16) this.mark(point, previous, car.left)
         previous.copy(point)
-        this.active[slot] = Number(!dust)
-        if (Math.random() > seconds * 26) continue
+        this.active[slot] = Number(!dust && !spray)
+        const rate = spray ? Math.min(50, car.speed ** 2 * .025) * car.water[wheel] : 26
+        if (Math.random() > seconds * rate) continue
         const index = this.particle
         this.particle = (index + 1) % this.limit
         this.positions.setXYZ(index, point.x + Math.random() * .4 - .2, point.y + .25, point.z)
         if (dust) this.colors.setXYZW(index, .58, .41, .22, .4)
         else this.colors.setXYZW(index, .78, .81, .85, .4)
-        this.lives[index] = gravel ? dustLifetime : 1 + Math.random() * .7
+        this.lives[index] = spray ? .6 : gravel ? dustLifetime : 1 + Math.random() * .7
         this.positions.needsUpdate = this.colors.needsUpdate = true
       }
     }

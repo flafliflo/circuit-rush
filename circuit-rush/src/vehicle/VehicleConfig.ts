@@ -3,7 +3,8 @@ export const config = {
   mass: 1200, radius: .34, base: 2.7, track: 1.64, rest: .36, travel: .23,
   spring: 36, compression: 4.4, relaxation: 5.2, centerDrop: .35,
   inertia: { x: 1789, y: 2125, z: 386 },
-  frontGrip: 2, rearGrip: 1.85, side: .9, peak: 7 * degree, fall: 15 * degree,
+  frontGrip: 2, rearGrip: 1.85, side: .9, curveB: 8, curveC: 1.3, curveE: .5,
+  maxSuspensionForce: 15000, aeroFront: .4, loadExponent: -.12,
   frontBar: 10000, rearBar: 8000, downforce: 5, aeroSpeed: 200 / 3.6,
   torque: [260,325,385,430,465,480,470,450,405],
   ratios: [3.1,2.1,1.55,1.21,1,.84], final: 3.65, redline: 7500,
@@ -17,8 +18,7 @@ export const config = {
   driftSide: .35, driftGrip: .6, handBrake: .3, recovery: 1.2,
   driftMin: 10 * degree, driftMax: 35 * degree, recoverAngle: 40 * degree,
   driftStability: .3, slideSide: .6, botSteerRate: 9,
-  tractionLimit: .1, tractionRange: .2, absLimit: .15, absPower: .6,
-  passDistance: 25, passOffset: 4, straightRatio: .85
+  passDistance: 25, passOffset: 4
 }
 
 export const steeringLimit = (speed: number) =>

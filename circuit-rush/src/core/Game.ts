@@ -3,6 +3,7 @@ import * as T from 'three'
 import R from '@dimforge/rapier3d-compat'
 import { Time, dt } from './Time'
 import { Input } from './Input'
+import { WeatherKind } from '../world/Weather'
 import { Track } from '../world/Track'
 import { buildTrack } from '../world/TrackBuilder'
 import { Environment } from '../world/Environment'
@@ -39,12 +40,13 @@ export class Game {
   private selectingService = false
   private paused = false
   private scene = new T.Scene()
-  private renderer = createRenderer(false)
+  private menus = new Menus(action => this.action(action))
+  private lowGraphics = !this.menus.settings.quality
+  private renderer = createRenderer(this.lowGraphics)
   private pipeline?: Pipeline
   private effects?: TireEffects
   private world = new R.World({ x: 0, y: -9.81, z: 0 })
   private time = new Time()
-  private menus = new Menus(action => this.action(action))
   private track = new Track(tracks[this.menus.selected])
   private line = new RacingLine(this.track)
   private environment: Environment
@@ -68,7 +70,7 @@ export class Game {
     if (assets.ready) this.effects = new TireEffects(this.scene)
     this.world.timestep = dt
     buildTrack(this.scene, this.world, this.track)
-    this.environment = new Environment(this.scene, this.renderer, this.track)
+    this.environment = new Environment(this.scene, this.renderer, this.track, this.menus.settings.quality)
     this.record = bestTime(this.track.definition.id)
     this.action('home')
     window.onresize = this.resize
@@ -85,7 +87,7 @@ export class Game {
     this.rig.camera.updateProjectionMatrix()
     this.pipeline?.resize()
   }
-  private switchTrack() {
+  private switchTrack(choice: WeatherKind, seed: number) {
     this.pipeline?.dispose()
     this.pipeline = undefined
     this.environment.dispose(this.scene)
@@ -97,13 +99,13 @@ export class Game {
     if (assets.ready) this.crashEffects = new CrashEffects(this.scene)
     this.crashes = new Crashes(this.world, this.scene, this.cars, this.crashEffects)
     this.track = new Track(tracks[this.menus.selected])
-    this.line = new RacingLine(this.track)
+    this.line = new RacingLine(this.track, choice, seed)
     this.hud.root.remove()
     this.hud = new Hud(this.track)
     this.record = bestTime(this.track.definition.id)
     if (assets.ready) this.effects = new TireEffects(this.scene)
     buildTrack(this.scene, this.world, this.track)
-    this.environment = new Environment(this.scene, this.renderer, this.track)
+    this.environment = new Environment(this.scene, this.renderer, this.track, this.menus.settings.quality)
   }
   private action(action: string) {
     this.paused = false; this.input.clear()
@@ -143,7 +145,11 @@ export class Game {
     for (const car of this.cars) car.dispose()
     this.line.traffic.length = 0
     this.cars.length = this.bots.length = 0
-    if (this.track.definition !== tracks[this.menus.selected]) this.switchTrack()
+    const choice = home ? WeatherKind.Dry : s.weather
+    if (this.track.definition !== tracks[this.menus.selected] || choice !== WeatherKind.Dry ||
+        this.line.weather.kind !== WeatherKind.Dry) {
+      this.switchTrack(choice, Math.floor(Math.random() * 4294967296))
+    }
     this.state = home ? 'MainMenu' : 'Paddock'
     if (home) { this.audio.mute(); this.menus.home(this.record) }
     else { this.audio.start(); this.menus.hide() }
@@ -152,10 +158,11 @@ export class Game {
       const previous = this.pipeline
       previous?.dispose()
       // MSAA and the default depth buffer are immutable WebGL context options.
-      if (previous && (!previous.quality || !s.quality)) {
+      if (this.lowGraphics !== !s.quality) {
+        this.lowGraphics = !s.quality
         const old = this.renderer
         old.setAnimationLoop(null)
-        this.renderer = createRenderer(!s.quality)
+        this.renderer = createRenderer(this.lowGraphics)
         old.domElement.replaceWith(this.renderer.domElement)
         this.input.bindCanvas(this.renderer.domElement)
         old.dispose()
@@ -172,6 +179,9 @@ export class Game {
       const design = i ? botDesign(botLiverySeed + this.menus.selected, i) : playerDesign(s.color)
       const car = new Vehicle(this.world, this.track, parseInt(design.paint.slice(1),16),
         i ? i - 1 : s.bots, i > 0, s.damage, design, anisotropy)
+      if (!s.quality && this.line.weather.night) {
+        for (const child of car.model.children) if (child instanceof T.SpotLight) child.visible = false
+      }
       this.cars.push(car); this.scene.add(car.model)
       this.bots.push(new BotDriver(car, this.line, i, s.difficulty))
       car.tires.mode = s.wear
@@ -181,6 +191,7 @@ export class Game {
     this.player = new PlayerController(this.cars[0], this.rig, this.input)
     this.scene.add(this.player.actor.model); this.player.actor.model.visible = !home
     this.pipeline?.refreshMaterials()
+    this.environment.weatherEffects?.configure(s.quality)
     this.world.step()
     this.repaint = false; this.uiTime = 0
   }
@@ -218,7 +229,10 @@ export class Game {
       }
     }
     const running = this.state === 'Racing' || this.state === 'Finished'
-    if (running) r.advance(dt)
+    if (running) {
+      r.advance(dt)
+      this.line.weather.step(dt)
+    }
     if (this.state === 'Racing' && p.seated && !this.selectingService && !p.car.pit.remaining && input.pressed('KeyR')) p.car.place()
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i], driver = r.drivers[i]
@@ -270,6 +284,7 @@ export class Game {
     const foot = p.actor.model.position.lerpVectors(p.actor.prev, p.actor.pos, a)
     this.rig.update(p.car, p.seated || done ? null : foot, input, seconds, done ? 1 : p.blend, home)
     this.environment.follow(this.rig.camera.position)
+    this.environment.weatherEffects?.update(seconds)
     if (!home && !done && now >= this.uiTime) {
       this.uiTime = now + 33
       const hint = p.seated ? '' : p.near ? 'E  ·  Einsteigen' : 'WASD  ·  Zur Fahrertür'

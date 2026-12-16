@@ -6,7 +6,7 @@ export const compounds = [
   { name: 'Hart', grip: .94, wear: .0004, min: 110, max: 140 },
   { name: 'Regen', grip: .85, wear: .002, min: 60, max: 90 }
 ]
-const ambient = 25, cold = 40
+const cold = 40
 const warmupSeconds = 16, rollingSpeed = 22, maxColdLoss = .08
 const rates = [0, 1, 3]
 
@@ -20,6 +20,8 @@ export function temperatureGrip(type: Compound, temperature: number) {
 }
 
 export class Tires {
+  ambient = 25
+  precipitation = false
   compound = Compound.Medium
   mode = WearMode.Normal
   readonly temperature = new Float64Array(4).fill(cold)
@@ -30,8 +32,11 @@ export class Tires {
     this.temperature.fill(cold)
     this.remaining.fill(1)
   }
-  grip(i: number) {
-    return compounds[this.compound].grip * temperatureGrip(this.compound, this.temperature[i]) * wearGrip(this.remaining[i])
+  grip(i: number, water = 0, frozen = false) {
+    const rain = this.compound === Compound.Rain
+    const factor = rain ? (frozen ? .9 : .85 + .30 * water)
+      : compounds[this.compound].grip * (frozen ? .6 : 1 - .25 * water)
+    return factor * temperatureGrip(this.compound, this.temperature[i]) * wearGrip(this.remaining[i])
   }
   step(i: number, slip: number, speed: number, dt: number, rolling = true) {
     const compound = compounds[this.compound]
@@ -39,11 +44,13 @@ export class Tires {
     // Rolling flex heats the carcass even when Rapier reports near-zero wheel slip.
     const load = rolling ? Math.min(1, speed / rollingSpeed) : 0
     const operating = (compound.min + compound.max) / 2
-    const equilibrium = ambient + load * (operating - ambient)
+    const equilibrium = this.ambient + load * (operating - this.ambient)
     const scrub = .16 * slip * speed
     const next = this.temperature[i] = t + ((equilibrium - t) / warmupSeconds + scrub) * dt
     if (rolling && speed > .1) {
-      const wear = compound.wear * rates[this.mode] * (1 + .03 * Math.max(0, next - compound.max))
+      // Treaded tires run cooler and abrade less on wet or snow-covered roads.
+      const abrasion = this.precipitation && this.compound === Compound.Rain ? .55 : 1
+      const wear = abrasion * compound.wear * rates[this.mode] * (1 + .03 * Math.max(0, next - compound.max))
       this.remaining[i] = Math.max(0, this.remaining[i] - wear * dt)
     }
   }

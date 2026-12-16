@@ -66,6 +66,10 @@ export function landscape(scene: T.Scene, track: Track, random: () => number) {
   const material = surface(dunes || id === 'street' ? 'gravel_floor' : 'grass_ground', 0x698c44)
   if (dunes) material.color.setHex(0xffce83)
   if (id === 'street') material.color.setHex(0x596374)
+  if (track.weather?.frozen) {
+    material.map = null
+    material.color.setHex(0xe4efff)
+  }
   material.vertexColors = true
   const ground = new T.Mesh(plane, material)
   ground.receiveShadow = true

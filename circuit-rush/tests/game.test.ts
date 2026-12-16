@@ -34,7 +34,7 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
  saveLibrary({v:1,active:1,slots:[0,1].map(i=>({design:preset(i),preview:''}))})
  const game=new Game() as unknown as {
   action:(s:string)=>void,tick:()=>void,pause:()=>void,state:string,
-  menus:{selected:number,root: {innerHTML:string,querySelector:()=>{value:string}}},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
+  menus:{selected:number,settings:{weather:number},root: {innerHTML:string,querySelector:()=>{value:string}}},track:{definition:{id:string}},cars:Vehicle[],race:RaceManager,input:Input,world:R.World
  }
  const step=(n:number)=>{while(n-->0)game.tick()}
  const press=(code:string)=>window.onkeydown!({code,preventDefault(){}} as KeyboardEvent)
@@ -90,7 +90,11 @@ it('sperrt Frühstarts, pausiert, fährt, setzt zurück und zeigt das Ergebnis',
     game.menus.selected = index + 1
     game.action('home')
     expect(game.track.definition.id).toBe(id)
+    game.menus.settings.weather = index + 1
     game.action('start')
+    const weather = game.cars[0].track.weather!
+    expect(weather.kind).toBeLessThan(6)
+    if (index < 5) expect(weather.kind).toBe(index + 1)
     step(30)
     press('KeyE')
     step(60)

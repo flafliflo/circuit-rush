@@ -1,5 +1,6 @@
+import { Weather, WeatherKind, surfaceGrip } from '../world/Weather'
 import type { Vehicle } from '../vehicle/Vehicle'
-import { Track, clamp, wrap, inside } from '../world/Track'
+import { Track, clamp, wrap, inside, Surface } from '../world/Track'
 import { Vector3 } from 'three'
 import { config } from '../vehicle/VehicleConfig'
 export function limitSpeeds(speed: Float64Array, ds: number, brake = 9, accel = 5) {
@@ -16,7 +17,10 @@ export class RacingLine {
   n = 2000
   offsets = new Float64Array(this.n)
   speeds = new Float64Array(this.n)
-  constructor(public track: Track) {
+  readonly weather: Weather
+  readonly corners = new Int32Array(this.n).fill(-1)
+  readonly turns = new Int8Array(this.n)
+  constructor(public track: Track, choice = WeatherKind.Dry, seed = 1) {
     const n = this.n, ds = track.length / n
     const alpine = track.definition.id === 'alpenring'
     const lateralGrip = alpine ? config.lineGrip : 1.28
@@ -34,12 +38,34 @@ export class RacingLine {
     for (let i = 0; i < n; i++) {
       a.subVectors(line[i], line[(i + n - 5) % n])
       b.subVectors(line[(i + 5) % n], line[i])
+      this.turns[i] = Math.sign(a.z * b.x - a.x * b.z)
       const curvature = a.angleTo(b) * 2 / (a.length() + b.length())
       const grip = track.definition.cornerGrip?.find(zone => inside(i / n, zone))?.limit ?? lateralGrip
       this.speeds[i] = Math.min(config.top, Math.sqrt(grip * 9.81 / curvature))
     }
     // Leave extra braking distance for the downhill approaches and tight chicanes.
-    limitSpeeds(this.speeds, ds, alpine ? 9 : 7.5)
+    const brake = alpine ? 9 : 7.5
+    const raw = this.speeds.slice()
+    limitSpeeds(this.speeds, ds, brake)
+    const weather = this.weather = track.weather = new Weather(this, choice, seed)
+    if (weather.intensity) {
+      const grip = surfaceGrip(Surface.Asphalt, weather.water, weather.frozen) * (weather.frozen ? .9 : 1)
+      for (let i = 0; i < n; i++) this.speeds[i] = raw[i] * Math.sqrt(grip)
+      limitSpeeds(this.speeds, ds, brake * grip, 4.5)
+    }
+    // Exclude additional braking zones introduced by the weather profile.
+    for (let i = 0; i < n; i++) {
+      if (this.speeds[i] > this.speeds[(i + 1) % n]) weather.depth[i] = 0
+    }
+    // Identify each sustained deceleration by its apex index, including the seam.
+    let apex = -1
+    for (let j = 2 * n - 1; j >= 0; j--) {
+      const i = j % n
+      if (this.speeds[i] > this.speeds[(i + 1) % n] + .001) {
+        if (apex < 0) apex = (i + 1) % n
+        this.corners[i] = apex
+      } else apex = -1
+    }
   }
   pitOffset(t: number) {
     const s = this.track.pitDistance(t)

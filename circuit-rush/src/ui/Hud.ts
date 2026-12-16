@@ -1,3 +1,4 @@
+import { weatherNames } from '../world/Weather'
 import { compounds } from '../vehicle/Tires'
 import { MapProjection } from './MapProjection'
 import {Track} from '../world/Track'
@@ -69,7 +70,7 @@ export class Hud {
   const tenth=Math.floor(race.time*10)
   if(this.elapsed!==tenth){
    this.elapsed=tenth
-   el[1].textContent='Aktuell    '+format(race.time-p.lapStart)+'\nLetzte    '+format(p.times.at(-1)??Infinity)+'\nBeste    '+format(p.best)+(p.position>1?'\nAbstand    '+Math.round(p.gap)+' m':'')
+   el[1].textContent=weatherNames[c.track.weather?.kind ?? 0]+'\nAktuell    '+format(race.time-p.lapStart)+'\nLetzte    '+format(p.times.at(-1)??Infinity)+'\nBeste    '+format(p.best)+(p.position>1?'\nAbstand    '+Math.round(p.gap)+' m':'')
   }
   const {pit,tires}=c
   if(pit.limited) {

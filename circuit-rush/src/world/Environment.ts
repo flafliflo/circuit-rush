@@ -5,11 +5,14 @@ import { Track } from './Track'
 import { landmarks, paddock } from './Scenery'
 import { cube, box, batchBoxes } from './TrackBuilder'
 
+import { WeatherEffects } from '../render/WeatherEffects'
+import { WeatherKind } from './Weather'
 import { graphics } from '../render/GraphicsConfig'
 import { assets } from '../render/Assets'
 import { landscape } from './Landscape'
 
 export class Environment {
+  readonly weatherEffects?: WeatherEffects
   sun = new T.DirectionalLight(0xffefcf, graphics.sunIntensity)
   trees: T.InstancedMesh[]
   exposure = .85
@@ -19,7 +22,7 @@ export class Environment {
   private reflection?: T.WebGLRenderTarget
   direction = new T.Vector3().copy(graphics.sun).normalize()
 
-  constructor(scene: T.Scene, renderer: T.WebGLRenderer, tr: Track) {
+  constructor(scene: T.Scene, renderer: T.WebGLRenderer, tr: Track, quality = 1) {
     const { id } = tr.definition
     const sunset = id === 'coast' || id === 'speed'
     const morning = id === 'country'
@@ -28,6 +31,7 @@ export class Environment {
       this.sun.color.setHex(morning ? 0xffe9c9 : 0xffae68)
       this.exposure = 1.05
     }
+    const simpleNight = tr.weather?.night && quality === 0
     if (tr.night) {
       this.sun.color.setHex(0xabc9ff)
       this.sun.intensity = .45
@@ -35,7 +39,8 @@ export class Environment {
       scene.background = new T.Color(0x060d22)
       scene.environment = assets.sky
       scene.environmentIntensity = .14
-      this.illuminate(scene, tr)
+      if (simpleNight) this.sun.intensity = 1.1
+      else this.illuminate(scene, tr)
     } else if (assets.sky && !sunset && !morning) {
       scene.background = scene.environment = assets.sky
       scene.backgroundIntensity = .8
@@ -60,8 +65,20 @@ export class Environment {
       }
       scene.add(sky)
     }
-    scene.add(this.sun, this.sun.target, new T.HemisphereLight(0xd4efff, 0xb7a784, tr.night ? .35 : .75))
+    scene.add(this.sun, this.sun.target, new T.HemisphereLight(0xd4efff, 0xb7a784, tr.night && !simpleNight ? .35 : .75))
     scene.fog = new T.Fog(tr.night ? 0x0c1530 : sunset ? 0xffbe94 : 0xc1dbef, 125, id === 'mountain' ? 840 : 660)
+    const weather = tr.weather
+    if (weather && (weather.intensity || weather.kind === WeatherKind.Fog)) {
+      const fog = weather.kind === WeatherKind.Fog
+      const far = fog ? 205 : weather.frozen ? 300 : 550 - weather.intensity * 270
+      scene.fog = new T.Fog(tr.night ? 0x202c42 : 0xb8c5d1, fog ? 24 : 65, far)
+      this.sun.intensity *= fog ? .35 : .6
+      if (!tr.night) {
+        if (this.sky) this.sky.visible = false
+        scene.background = scene.fog.color.clone()
+      }
+      if (weather.intensity) this.weatherEffects = new WeatherEffects(scene, weather)
+    }
     Object.assign(this.sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 180 })
     this.sun.shadow.camera.updateProjectionMatrix()
     this.sun.shadow.normalBias = graphics.shadowNormalBias
@@ -142,6 +159,7 @@ export class Environment {
     }
   }
   dispose(scene: T.Scene) {
+    this.weatherEffects?.dispose()
     this.reflection?.dispose()
     this.sun.dispose()
     const materials = new Set<T.Material>()

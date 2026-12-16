@@ -18,8 +18,17 @@ export function targetYaw(input: number, speed: number) {
 }
 
 export function sideStiffness(angle: number) {
-  const excess = Math.max(0, Math.abs(angle) - config.peak)
-  return config.side * clamp(1 - .35 * excess / config.fall, .65, 1)
+  // Normalize the Magic Formula by its slope at zero. Keep a gentle
+  // plateau at large angles for keyboard recovery and low-speed turns.
+  const x = config.curveB * Math.abs(angle)
+  if (x < 1e-5) return config.side
+  const force = Math.sin(config.curveC * Math.atan(x - config.curveE * (x - Math.atan(x))))
+  return config.side * Math.max(.65, force / (x * config.curveC))
+}
+
+export function longitudinalShare(sideImpulse: number, capacity: number) {
+  if (capacity <= 0) return 0
+  return Math.sqrt(Math.max(0, 1 - (sideImpulse / capacity) ** 2))
 }
 
 export function smootherstep(progress: number) {

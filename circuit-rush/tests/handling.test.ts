@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import R from '@dimforge/rapier3d-compat'
-import { Track } from '../src/world/Track'
+import { RacingLine } from '../src/ai/RacingLine'
+import { WeatherKind } from '../src/world/Weather'
+import { Surface, Track } from '../src/world/Track'
 import { Vehicle } from '../src/vehicle/Vehicle'
 import { Drivetrain } from '../src/vehicle/Drivetrain'
-import { counterSteer, rampSteering, sideStiffness, targetYaw } from '../src/vehicle/Handling'
+import { longitudinalShare, counterSteer, rampSteering, sideStiffness, targetYaw } from '../src/vehicle/Handling'
 import { config, degree } from '../src/vehicle/VehicleConfig'
 import { dt } from '../src/core/Time'
 
@@ -26,10 +28,20 @@ describe('Lenkung', () => {
 
   it('begrenzt die Gierrate und reduziert die Seitensteifigkeit stetig', () => {
     expect(targetYaw(1, 50)).toBeCloseTo(.9 * config.yawGrip * 9.81 / 50)
-    expect(sideStiffness(7 * degree)).toBeCloseTo(.9)
-    expect(sideStiffness(-14.5 * degree)).toBeCloseTo(.9 * .825)
+    // Normalized Magic Formula replaces the old piecewise-linear breakpoints.
+    expect(sideStiffness(0)).toBeCloseTo(config.side)
+    expect(sideStiffness(7 * degree)).toBeLessThan(config.side)
+    expect(sideStiffness(-7 * degree)).toBe(sideStiffness(7 * degree))
+    expect(sideStiffness(7 * degree)).toBeLessThan(sideStiffness(3 * degree))
     expect(sideStiffness(45 * degree)).toBeCloseTo(.9 * .65)
   })
+})
+
+it('shares the longitudinal budget symmetrically with cornering', () => {
+  expect(longitudinalShare(-3, 5)).toBeCloseTo(.8)
+  expect(longitudinalShare(0, 5)).toBe(1)
+  expect(longitudinalShare(6, 5)).toBe(0)
+  expect(longitudinalShare(0, 0)).toBe(0)
 })
 
 it('legt rückwärts erst nach 0,4 s durchgehendem Bremsen im Stand ein', () => {
@@ -45,6 +57,32 @@ it('legt rückwärts erst nach 0,4 s durchgehendem Bremsen im Stand ein', () => 
   const reverse = drive.force
   drive.update(0, 1, 0, dt, true)
   expect(reverse).toBeCloseTo(-.3 * drive.force)
+})
+
+it.each([WeatherKind.Dry, WeatherKind.Rain, WeatherKind.Snow])('settles after a keyboard steering pulse in weather %i', async kind => {
+  await R.init()
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  try {
+    const track = new Track()
+    new RacingLine(track, kind, 42)
+    track.surfaceAt = () => Surface.Asphalt
+    world.createCollider(R.ColliderDesc.cuboid(500, .2, 500).setTranslation(0, -.2, 0))
+    const car = new Vehicle(world, track, 1, 0)
+    car.place(0)
+    for (let step = -60; step < 150; step++) {
+      if (step === 0) {
+        car.body.setLinvel(car.forward.clone().multiplyScalar(28), true)
+        car.sync()
+      }
+      car.control(Number(step >= 0 && step < 22), Number(step >= 0 && step < 40), 0, false, 1, true, true)
+      world.step()
+      car.sync()
+      if (step >= 0) expect(car.slip).toBeLessThan(7)
+    }
+    expect(car.signed).toBeGreaterThan(15)
+    expect(Math.abs(car.body.angvel().y)).toBeLessThan(.1)
+    expect(car.slip).toBeLessThan(.5)
+  } finally { world.free() }
 })
 
 it('rollt ohne Eingabe aus und bleibt ohne Rückwärtsfahrt stehen', async () => {

@@ -23,6 +23,7 @@ export const clamp = (v: number, m = -1, M = 1) => Math.max(m, Math.min(M, v))
 export type Point = { x: number, y: number, z: number }
 const n = 1000
 export class Track {
+  weather?: import('./Weather').Weather
   readonly pitSide: number
   readonly pitLength: number
   readonly boxDistance: number
@@ -41,7 +42,7 @@ export class Track {
     this.boxDistance = wrap(pit.boxT - pit.entryT) * this.length
     this.samples = Array.from({ length: n }, (_, i) => this.pointAt(i / n))
   }
-  get night() { return this.definition.id === 'street' || this.definition.id === 'desert' }
+  get night() { return this.weather?.night || this.definition.id === 'street' || this.definition.id === 'desert' }
   pointAt(t: number, out = new V()) { return this.curve.getPointAt(wrap(t), out) }
   tangentAt(t: number, out = new V()) {
     this.pointAt(t - .0001, this.b)

@@ -1,3 +1,4 @@
+import { weatherNames } from '../world/Weather'
 import { compounds, Compound, WearMode } from '../vehicle/Tires'
 import { serviceTime } from '../vehicle/PitStop'
 import type { Vehicle } from '../vehicle/Vehicle'
@@ -22,7 +23,7 @@ const previews = tracks.map(definition => {
 })
 import { RaceManager } from '../race/RaceManager'
 export const format = (s: number) => !isFinite(s) ? '–:––,––' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') + ',' + String(Math.floor(s * 100) % 100).padStart(2, '0')
-export const defaults = { compound: Compound.Medium, wear: WearMode.Normal, damage: 2, laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, rubber: 1, assist: 1 }
+export const defaults = { compound: Compound.Medium, wear: WearMode.Normal, damage: 2, laps: 3, bots: 5, difficulty: 1, quality: 1, volume: 35, color: 0xcaff28, weather: 0, rubber: 0, assist: 1 }
 export type Settings = typeof defaults
 const choices = {
   wear: ['Aus', 'Normal', 'Schnell (×3)'],
@@ -33,7 +34,7 @@ const choices = {
 const labels = { wear: 'Verschleiß', damage: 'Schaden', laps: 'Runden', bots: 'Gegner', difficulty: 'Schwierigkeit', quality: 'Grafik', rubber: 'Aufholhilfe', assist: 'Lenkhilfe' }
 const settingsKey = 'circuit-rush.settings.v1'
 const ranges: Record<keyof Settings, [number, number]> = {
-  compound: [0, Compound.Hard], laps: [1, 20], bots: [1, 7], volume: [0, 100],
+  weather: [0, weatherNames.length - 1], compound: [0, Compound.Rain], laps: [1, 20], bots: [1, 7], volume: [0, 100],
   color: [0, 0xffffff], rubber: [0, 1], wear: [0, 2], damage: [0, 2],
   difficulty: [0, 2], quality: [0, 2], assist: [0, 2]
 }
@@ -51,6 +52,8 @@ export class Menus {
       const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}')
       this.selected = Math.max(0, tracks.findIndex(track => track.id === saved.track))
       for (const k of Object.keys(ranges) as (keyof Settings)[]) {
+        // v1 saved the old power boost as enabled even for untouched settings.
+        if (k === 'rubber' && saved.settings?.weather === undefined) continue
         const value = saved.settings?.[k], [min, max] = ranges[k]
         if (Number.isInteger(value) && value >= min && value <= max) Object.assign(this.settings, { [k]: value })
       }
@@ -79,13 +82,20 @@ export class Menus {
   }
   home(record: number) {
     this.show('Circuit<br><em>Rush</em>', `<p>${this.settings.laps} Rd. &nbsp; / &nbsp; ${this.settings.bots + 1} Fahrzeuge &nbsp; / &nbsp; ${choices.difficulty[this.settings.difficulty]}</p>
+  <label>Wetter<select id="weather">${weatherNames.map((name, i) =>
+    `<option value="${i}" ${i === this.settings.weather ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
   <label>Startreifen<select id="startTires">${this.tireChoices(this.settings.compound)}</select></label>
   <button value="start">Rennen starten <span>›</span></button><button value="garage">Garage <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
-    this.root.oninput = e => { this.settings.compound = Number((e.target as HTMLSelectElement).value); this.save() }
+    this.root.oninput = e => {
+      const select = e.target as HTMLSelectElement
+      if (select.id === 'weather') this.settings.weather = Number(select.value)
+      else this.settings.compound = Number(select.value)
+      this.save()
+    }
   }
   private tireChoices(current: Compound) {
-    return compounds.slice(0, Compound.Rain).map(({ name }, i) =>
+    return compounds.map(({ name }, i) =>
       `<option value="${i}" ${i === current ? 'selected' : ''}>${name}</option>`).join('')
   }
   pit(car: Vehicle) {

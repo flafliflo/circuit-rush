@@ -35,6 +35,7 @@ export function buildTrack(scene: T.Scene, world: R.World, tr: Track) {
   const gravel = surface('gravel_floor', 0xb6a589)
   const concrete = surface('concrete_floor_02', 0xffffff)
   const { id, startT } = tr.definition
+  asphalt.name = 'RaceAsphalt'
   if (id === 'street') asphalt.roughness = .28
   const ground = id === 'desert' ? paint(0xd7ae72) : id === 'street' ? concrete : grass
   const edges = Array.from({ length: n + 1 }, (_, i) => tr.width(i / n) / 2)
