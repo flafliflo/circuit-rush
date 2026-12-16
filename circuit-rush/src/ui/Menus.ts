@@ -85,7 +85,7 @@ export class Menus {
   <label>Wetter<select id="weather">${weatherNames.map((name, i) =>
     `<option value="${i}" ${i === this.settings.weather ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
   <label>Startreifen<select id="startTires">${this.tireChoices(this.settings.compound)}</select></label>
-  <button value="start">Rennen starten <span>›</span></button><button value="garage">Garage <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
+  <button value="start">Rennen starten <span>›</span></button><button value="online">Online <span>›</span></button><button value="garage">Garage <span>›</span></button><button value="tracks">Strecke <span>›</span></button><button value="options">Einstellungen</button><button value="help">Steuerung</button>
   <footer>Streckenbestzeit &nbsp; ${format(record)}</footer>`)
     this.root.oninput = e => {
       const select = e.target as HTMLSelectElement
@@ -141,8 +141,11 @@ export class Menus {
     this.show('Pause', '<button value="resume">Weiter</button>' + this.actions)
   }
   actions = '<button value="start">Neustart</button><button value="home">Hauptmenü</button>'
-  results(race: RaceManager) {
+  results(race: RaceManager, online = false) {
     this.show(race.player.position + '. Platz', `<p>Gesamt &nbsp; ${format(race.player.finish)} &nbsp; / &nbsp; Bestzeit &nbsp; ${format(race.player.best)}</p>
-  <table><tr><th>Pl.</th><th>Fahrer</th><th>Gesamt</th><th>Beste Rd.</th></tr>${race.order.map(r => `<tr class="${r.id ? '' : 'me'}"><td>${r.position}</td><td>${r.name}</td><td>${isFinite(r.finish) ? format(r.finish) : 'im Rennen'}</td><td>${format(r.best)}</td></tr>`).join('')}</table>` + this.actions)
+  <table><tr><th>Pl.</th><th>Fahrer</th><th>Gesamt</th><th>Beste Rd.</th></tr>${race.order.map(r => `<tr class="${r.id ? '' : 'me'}"><td>${r.position}</td><td class="driver-name">${online ? '' : r.name}</td><td>${isFinite(r.finish) ? format(r.finish) : 'im Rennen'}</td><td>${format(r.best)}</td></tr>`).join('')}</table>` + (online ? '<button value="home">Lobby verlassen</button>' : this.actions))
+    if (online) this.root.querySelectorAll('.driver-name').forEach((cell, i) => {
+      cell.textContent = race.order[i].name
+    })
   }
 }

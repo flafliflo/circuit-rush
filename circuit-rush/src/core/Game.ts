@@ -27,6 +27,8 @@ import { TireEffects } from '../render/TireEffects'
 import { Garage } from '../garage/Garage'
 import { botDesign, loadLibrary, stock } from '../garage/Design'
 
+import type { NetRace } from '../net/NetRace'
+
 type State = 'Loading' | 'MainMenu' | 'Paddock' | 'Grid' | 'Countdown' | 'Racing' | 'Finished'
 
 const botLiverySeed = 4711
@@ -35,6 +37,10 @@ function playerDesign(color: number) {
   return slots[active]?.design ?? stock('#' + color.toString(16).padStart(6,'0'))
 }
 export class Game {
+  private net?: NetRace
+  private closeOnline?: () => void
+  private offlineTrack = 0
+  private onlineMenu = false
   private garage?: Garage
   private state: State = 'Loading'
   private selectingService = false
@@ -122,11 +128,42 @@ export class Game {
     this.environment = new Environment(this.scene, this.renderer, this.track, this.menus.settings.quality)
   }
   private action(action: string, loaded = false) {
+    if (action === 'online') {
+      this.offlineTrack = this.menus.selected
+      this.menus.show('Online', '<p>Laden …</p>')
+      void import('../net/Online').then(({ openOnline }) => {
+        this.closeOnline = openOnline(this.menus, net => {
+          this.net = net
+          this.menus.selected = net.room.track
+          this.action('start')
+        })
+      }).catch(() => this.action('disconnect'))
+      return
+    }
+    if (action === 'home' || action === 'disconnect') {
+      if (this.closeOnline) {
+        this.closeOnline()
+        this.closeOnline = undefined
+        this.net = undefined
+        this.onlineMenu = false
+        this.menus.selected = this.offlineTrack
+        this.state = 'MainMenu'
+        this.hud.root.hidden = true
+      }
+      if (action === 'disconnect') {
+        this.audio.mute()
+        this.menus.show('Online', '<p>Keine Verbindung zur Lobby.</p><button value="home">Hauptmenü</button>')
+        return
+      }
+    }
+    const net = this.net
     const { selected, settings } = this.menus
     const rebuild = this.track.definition !== tracks[selected] || this.environment.preset !== settings.quality
     if (!loaded && assets.ready && rebuild && (action === 'home' || action === 'start')) {
       this.menus.show('Laden …', '')
-      loadBiome(tracks[selected].id, settings.quality).then(() => this.action(action, true))
+      loadBiome(tracks[selected].id, settings.quality).then(() => {
+        if (net === this.net) this.action(action, true)
+      })
       return
     }
     this.paused = false; this.input.clear()
@@ -151,6 +188,7 @@ export class Game {
       this.menus.hide()
       return
     }
+    if (action === 'resume') this.onlineMenu = false
     if (action === 'resume' && this.selectingService) {
       this.menus.pit(this.player.car)
       this.audio.start()
@@ -166,10 +204,10 @@ export class Game {
     for (const car of this.cars) car.dispose()
     this.line.traffic.length = 0
     this.cars.length = this.bots.length = 0
-    const choice = home ? WeatherKind.Dry : s.weather
-    if (rebuild || choice !== WeatherKind.Dry ||
+    const choice = home ? WeatherKind.Dry : net?.room.weather ?? s.weather
+    if (net || rebuild || choice !== WeatherKind.Dry ||
         this.line.weather.kind !== WeatherKind.Dry) {
-      this.switchTrack(choice, Math.floor(Math.random() * 4294967296))
+      this.switchTrack(choice, net?.room.seed ?? Math.floor(Math.random() * 4294967296))
     }
     this.state = home ? 'MainMenu' : 'Paddock'
     if (home) { this.audio.mute(); this.menus.home(this.record) }
@@ -196,10 +234,12 @@ export class Game {
     this.environment.quality(this.renderer, s.quality)
     this.resize()
     const anisotropy = this.renderer.capabilities?.getMaxAnisotropy() ?? 1
-    for (let i = 0; i <= s.bots; i++) {
-      const design = i ? botDesign(botLiverySeed + this.menus.selected, i) : playerDesign(s.color)
+    const field = net?.room.field_size ?? s.bots + 1
+    for (let i = 0; i < field; i++) {
+      const slot = net?.slots[i] ?? (i ? i - 1 : s.bots)
+      const design = i ? botDesign(botLiverySeed + this.menus.selected, net ? slot + 1 : i) : playerDesign(s.color)
       const car = new Vehicle(this.world, this.track, parseInt(design.paint.slice(1),16),
-        i ? i - 1 : s.bots, i > 0, s.damage, design, anisotropy)
+        slot, i > 0, s.damage, design, anisotropy)
       if (!s.quality && this.line.weather.night) {
         for (const child of car.model.children) if (child instanceof T.SpotLight) child.visible = false
       }
@@ -208,9 +248,17 @@ export class Game {
       car.tires.mode = s.wear
       if (!i) car.tires.fit(s.compound)
     }
-    this.race = new RaceManager(s.laps, this.cars.map(c => c.t), this.track.length, this.track.definition.startT)
+    this.race = new RaceManager(net?.room.laps ?? s.laps, this.cars.map(c => c.t), this.track.length, this.track.definition.startT)
     this.player = new PlayerController(this.cars[0], this.rig, this.input)
     this.scene.add(this.player.actor.model); this.player.actor.model.visible = !home
+    if (net) {
+      net.attach(this.cars, this.race)
+      this.player.actor.park()
+      this.player.seated = true
+      this.player.blend = 1
+      this.rig.enter()
+      this.state = 'Countdown'
+    }
     this.pipeline?.refreshMaterials()
     this.environment.weatherEffects?.configure(s.quality)
     this.world.step()
@@ -218,19 +266,26 @@ export class Game {
   }
   private pause() {
     if (this.paused || this.state === 'MainMenu' || this.state === 'Finished') return
+    if (this.net) {
+      this.onlineMenu = true
+      this.hud.root.hidden = true
+      this.menus.show('Online', '<p>Das Rennen läuft weiter.</p><button value="resume">Weiter</button><button value="home">Lobby verlassen</button>')
+      return
+    }
     this.paused = true; this.audio.mute(); this.hud.root.hidden = true; this.menus.pause()
   }
   private tick = () => {
+    const net = this.net
     const input = this.input, r = this.race, p = this.player, s = this.menus.settings
     if (this.paused || this.state === 'MainMenu') return
     if (this.state !== 'Finished') {
       const pit = p.car.pit
-      if (this.state === 'Racing' && p.seated && pit.ready && !this.selectingService) {
+      if (!this.onlineMenu && this.state === 'Racing' && p.seated && pit.ready && !this.selectingService) {
         this.selectingService = true
         this.hud.root.hidden = true
         this.menus.pit(p.car)
       }
-      if (!this.selectingService && !pit.remaining) p.tick()
+      if (!net && !this.selectingService && !pit.remaining) p.tick()
       if (p.seated && input.pressed('KeyC') && p.blend === 1) this.rig.mode = (this.rig.mode + 1) % 4
       if (this.state !== 'Racing') {
         if (!p.seated) { this.state = 'Paddock'; r.countdown = 3 }
@@ -239,7 +294,8 @@ export class Game {
           if (this.state === 'Grid') this.audio.beep(540)
           this.state = 'Countdown'
           const count = Math.ceil(r.countdown)
-          r.advance(dt)
+          if (net) r.countdown = Math.max(0, -net.time / 1000)
+          else r.advance(dt)
           if (count !== Math.ceil(r.countdown)) this.audio.beep(r.countdown ? 540 : 1040)
           if (!r.countdown) {
             // A long stay in the paddock should not change the starting temperature.
@@ -251,20 +307,22 @@ export class Game {
     }
     const running = this.state === 'Racing' || this.state === 'Finished'
     if (running) {
-      r.advance(dt)
+      if (net) r.time = Math.max(0, net.time / 1000)
+      else r.advance(dt)
       this.line.weather.step(dt)
     }
     if (this.state === 'Racing' && p.seated && !this.selectingService && !p.car.pit.remaining && input.pressed('KeyR')) p.car.place()
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i], driver = r.drivers[i]
-      if (!running || (!i && this.selectingService) || (!i && !p.seated && this.state !== 'Finished')) car.control(0, 0, 1)
+      if (net?.remote(i)) continue
+      if (!running || (!i && (this.selectingService || this.onlineMenu)) || (!i && !p.seated && this.state !== 'Finished')) car.control(0, 0, 1)
       else if (i || this.state === 'Finished') this.bots[i].tick((r.player.progress - driver.progress) * this.track.length, !!s.rubber, isFinite(driver.finish))
       else car.control(input.steer, input.gas, input.brake, input.hand, 1, true, true, input.analogSteer, s.assist, input.analogGas)
     }
     this.crashes.step()
     for (let i = 0; i < this.cars.length; i++) {
       const c = this.cars[i]; c.sync()
-      if (running) {
+      if (running && (!net || net.host)) {
         const d = c.speed > 1 ? c.forward.dot(this.track.tangentAt(c.t, this.tangent)) * Math.sign(c.signed) : 0
         const prev = r.drivers[i].finish
         r.sample(i, c.t, d, dt)
@@ -273,14 +331,15 @@ export class Game {
     }
     input.clear()
     if (!running) return
-    r.rank()
-    if (r.player.best < this.record) {
+    if (!net || net.host) r.rank()
+    if (net?.publish()) this.repaint = true
+    if (!net && r.player.best < this.record) {
       this.record = r.player.best
       try { localStorage.setItem(recordKey(this.track.definition.id), String(this.record)) } catch { }
     }
     if (isFinite(r.player.finish)) {
-      if (this.state !== 'Finished') { this.selectingService = false; this.state = 'Finished'; this.hud.root.hidden = true; this.audio.mute(); this.rig.mode = 1 }
-      if (this.repaint) { this.menus.results(r); this.repaint = false }
+      if (this.state !== 'Finished') { this.onlineMenu = this.selectingService = false; this.state = 'Finished'; this.hud.root.hidden = true; this.audio.mute(); this.rig.mode = 1 }
+      if (this.repaint) { this.menus.results(r, !!net); this.repaint = false }
     }
   }
   private frame = (now: number) => {
@@ -295,7 +354,7 @@ export class Game {
     input.poll()
     if (input.pressed('KeyV')) this.environment.toggleDebug()
     if (input.pressed('Escape')) {
-      if (this.paused) this.action('resume')
+      if (this.paused || this.onlineMenu) this.action('resume')
       else this.pause()
     }
     const a = this.time.advance(now, this.tick)
@@ -309,7 +368,7 @@ export class Game {
     this.environment.weatherEffects?.update(seconds)
     if (!home && !done && now >= this.uiTime) {
       this.uiTime = now + 33
-      const hint = p.seated ? '' : p.near ? 'E  ·  Einsteigen' : 'WASD  ·  Zur Fahrertür'
+      const hint = p.seated ? this.net?.hint ?? '' : p.near ? 'E  ·  Einsteigen' : 'WASD  ·  Zur Fahrertür'
       const count = this.state === 'Countdown' ? String(Math.ceil(r.countdown)) : this.state === 'Racing' && r.time < 1 ? 'LOS!' : ''
       this.hud.draw(this.cars, r, hint, count, p.seated)
       this.audio.update(this.cars, p.seated, this.menus.settings.volume)

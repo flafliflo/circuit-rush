@@ -76,3 +76,8 @@ aside .damage{padding:7px 36px}
   aside:has(.service:not([hidden])) .hint{bottom:46%}
   aside .service{bottom:42%}
 }
+
+.lobby-code{font:900 clamp(36px,5vw,60px) monospace;letter-spacing:.12em;user-select:all}
+main button:disabled{cursor:default;opacity:.5}
+main output:not(:empty){padding:8px 0;color:var(--lime)}
+.driver-name{overflow-wrap:anywhere}

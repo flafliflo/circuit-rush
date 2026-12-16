@@ -4,7 +4,7 @@ export class Checkpoints {
  next=0
  laps=0
  wrongTime=0
- private distance:number
+ distance:number
  constructor(public t:number){
   this.distance=t>.5?t-1:t
   if(t===0)this.next=1
