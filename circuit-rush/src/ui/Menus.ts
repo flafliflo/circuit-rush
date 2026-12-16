@@ -1,7 +1,7 @@
 import { compounds, Compound, WearMode } from '../vehicle/Tires'
 import { serviceTime } from '../vehicle/PitStop'
 import type { Vehicle } from '../vehicle/Vehicle'
-import { tracks } from '../tracks'
+import { initialTrackIndex, tracks } from '../tracks'
 import { Track } from '../world/Track'
 import { MapProjection } from './MapProjection'
 export const recordKey = (id: string) => 'circuit-rush.' + id + '.v1'
@@ -55,6 +55,7 @@ export class Menus {
         if (Number.isInteger(value) && value >= min && value <= max) Object.assign(this.settings, { [k]: value })
       }
     } catch { /* Use defaults if the saved data is unreadable. */ }
+    this.selected = initialTrackIndex(globalThis.location?.search ?? '', this.selected)
     this.root.onclick = e => {
       const key = (e.target as HTMLElement).closest('button')?.value
       if (key === 'tracks') this.trackList()

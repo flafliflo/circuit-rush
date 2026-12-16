@@ -70,18 +70,19 @@ export async function decodeSky(png: ArrayBuffer) {
 
 // Only the browser entry point loads files. Missing assets fail independently.
 export async function loadAssets() {
+  const base = new URL('../assets/', document.baseURI).href
   const gltf = modelLoader()
   const images = new T.TextureLoader()
   const pending: Promise<void>[] = []
   for (const name of ['sports_car', 'sports_car_white', 'pine_trees', 'traffic_cone', 'tire_stack']) {
-    pending.push(gltf.loadAsync('assets/models/' + name + '.json').then(result => {
+    pending.push(gltf.loadAsync(base + 'models/' + name + '.json').then(result => {
       models.set(name, result.scene)
     }))
   }
   for (const name of ['asphalt_track', 'grass_ground', 'concrete_floor_02', 'gravel_floor']) {
     for (const channel of ['diff', 'nor_gl', 'rough']) {
       const key = name + '_' + channel
-      pending.push(images.loadAsync('assets/textures/' + key + '_1k.jpg').then(texture => {
+      pending.push(images.loadAsync(base + 'textures/' + key + '_1k.jpg').then(texture => {
         if (channel === 'diff') texture.colorSpace = T.SRGBColorSpace
         texture.wrapS = texture.wrapT = T.RepeatWrapping
         texture.repeat.setScalar(1 / graphics.tileSize)
@@ -89,7 +90,7 @@ export async function loadAssets() {
       }))
     }
   }
-  pending.push(fetch('assets/hdri/kloofendal_2k_rgbe.png').then(async response => {
+  pending.push(fetch(base + 'hdri/kloofendal_2k_rgbe.png').then(async response => {
     if (!response.ok) throw Error(response.statusText)
     assets.sky = await decodeSky(await response.arrayBuffer())
   }))

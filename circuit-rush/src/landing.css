@@ -1,0 +1,165 @@
+:root {
+  --lime: #ceff32;
+  --edge: max(6vw, (100vw - 1360px) / 2);
+  --line: #314051;
+  --display: Impact, Haettenschweiler, 'Arial Narrow', 'Arial Black', Arial, sans-serif;
+  color: #f7faff;
+  background: #070d15;
+  font: 16px/1.55 'Segoe UI', Arial, sans-serif;
+  scroll-padding-top: 72px;
+}
+* { box-sizing: border-box }
+body, figure, h1, h2, h3, p { margin: 0 }
+a { color: inherit; text-decoration: none }
+a:hover, summary:hover, span, small { color: var(--lime) }
+:focus-visible { outline: 3px solid white; outline-offset: 4px }
+img { display: block; width: 100%; height: auto }
+h1, h2, h3, .logo, .cta {
+  font: italic 900 1.6rem/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -.025em;
+}
+h1 {
+  font-size: clamp(3.5rem, 7.3vw, 112px);
+  line-height: .92;
+  letter-spacing: -.045em;
+  margin: 24px 0;
+  transform: scaleX(.84);
+  transform-origin: left;
+  width: 119%;
+}
+h2 { font-size: clamp(2.2rem, 4.6vw, 70px); margin: 14px 0 36px }
+h3 { font-size: clamp(1.25rem, 1.8vw, 28px) }
+p { color: #c2cddd; max-width: 55ch; margin-top: 12px }
+small, figcaption {
+  color: var(--lime);
+  font: 800 .75rem/1.4 'Segoe UI', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+}
+section, footer { padding: clamp(52px, 6vw, 96px) var(--edge) }
+section:nth-child(even), footer { background: #0e1927 }
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #070d15fa;
+  border-bottom: 1px solid var(--line);
+}
+nav, .actions, figcaption {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.2vw, 36px);
+  font-weight: 700;
+}
+nav { padding: 0 var(--edge); height: 72px; font-size: .92rem }
+nav a, .actions a, summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.logo { margin-right: auto; gap: .15em; letter-spacing: -.045em }
+.logo::before, section > small::before, .hero small::before {
+  content: '';
+  display: inline-block;
+  width: 1.4em;
+  height: .84em;
+  background: repeating-linear-gradient(90deg, var(--lime) 0 23%, transparent 23% 38%);
+  transform: skew(-20deg);
+  margin-right: .48em;
+}
+.cta {
+  background: var(--lime);
+  color: #070d15;
+  padding: 0 24px;
+  font-size: 1.1rem;
+  transform: skew(-8deg);
+  white-space: nowrap;
+}
+.cta:hover { background: white; color: #070d15; transform: skew(-8deg) translateX(4px) }
+.hero {
+  overflow: clip;
+  display: grid;
+  grid-template-columns: 41% 56%;
+  gap: 3%;
+  align-items: center;
+  min-height: min(82svh, 860px);
+  background:
+    linear-gradient(110deg, transparent 49%, #182835 49% 50%, transparent 50% 51%, #142432 51% 82%, transparent 82%),
+    radial-gradient(ellipse at 80% 50%, #254055, transparent 65%);
+}
+.hero p { max-width: 40ch; font-size: 1.1rem }
+.hero .note, caption { font-size: .85rem; color: #a4b4c6 }
+.actions { flex-wrap: wrap; row-gap: 4px; font-size: .95rem }
+.hero .actions { margin-top: 28px }
+.hero .cta { min-height: 56px; font-size: 1.35rem }
+.hero .cta::after { content: ''; border: 7px solid transparent; border-left: 11px solid; margin-left: 20px }
+figure { position: relative; background: #070d15; box-shadow: 0 24px 50px #0006 }
+figure::before {
+  content: '';
+  position: absolute;
+  inset: -12px -12px auto auto;
+  height: 30%;
+  width: 25%;
+  border: solid var(--lime);
+  border-width: 4px 4px 0 0;
+}
+figcaption { justify-content: space-between; padding: 14px 18px; border-left: 4px solid }
+figcaption b { color: #a4b4c6 }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px }
+article, .courses a { background: #152333; border: 1px solid #253549 }
+article, .courses a div { padding: clamp(20px, 2vw, 32px) }
+article svg { width: 34px; fill: none; stroke: var(--lime); stroke-width: 1.7; margin-bottom: 18px }
+.courses a:hover, .courses a:focus-visible { border-color: var(--lime) }
+.courses small::after { content: '↗'; float: right; font-size: 1.25rem }
+.courses h3 { margin-top: 12px }
+.split { display: grid; grid-template-columns: 40% 54%; gap: 6%; align-items: start }
+.split p + h3 { margin-top: 36px }
+table { border-collapse: collapse; text-align: left; width: 100% }
+th, td { border-bottom: 1px solid var(--line); padding: 10px 6px }
+thead, footer a { color: var(--lime) }
+kbd { background: #1e3043; border-bottom: 2px solid #42566b; padding: 2px 5px; font: 600 .94em/1.4 "Segoe UI", sans-serif }
+caption { caption-side: bottom; text-align: left; padding-top: 12px }
+details { border-bottom: 1px solid var(--line); padding: 8px 0 }
+summary { cursor: pointer; font-size: 1.1rem; font-weight: bold; justify-content: space-between; gap: 14px }
+summary::after { content: '+'; color: var(--lime); font-size: 1.5rem }
+details[open] summary::after { content: '−' }
+details p { margin: 0 0 14px }
+.soon { border-top: 1px solid var(--line); align-items: center }
+.soon h2 { color: var(--lime); margin: 0 }
+.soon p { margin: 0; font-size: 1.2rem }
+footer { font-size: .94rem }
+footer a:hover { text-decoration: underline }
+@media (max-width: 1050px) {
+  .grid { grid-template-columns: repeat(2, 1fr) }
+  .hero .cta { font-size: 1.1rem; padding: 0 16px }
+  .hero .actions { font-size: .86rem }
+}
+@media (max-width: 880px) {
+  nav a:not(.logo, .cta) { display: none }
+  .hero, .split { grid-template-columns: 100%; gap: 32px }
+  .hero { min-height: auto; padding-block: 40px; background: linear-gradient(155deg, #070d15 48%, #182c40 48%) }
+  h1 { font-size: clamp(3rem, 13vw, 86px); margin: 16px 0 }
+  .hero p { max-width: 52ch; font-size: 1rem }
+  .hero .actions { margin-top: 18px }
+  .hero .cta { min-height: 48px }
+  .split h2 { margin-bottom: 0 }
+}
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr }
+  .hero { padding-block: 30px; gap: 24px }
+  .hero .actions { gap: 4px 14px }
+  nav { height: 62px; gap: 8px }
+  .logo { font-size: 1.16rem }
+  .logo::before, .hero .cta::after { display: none }
+  .cta, .hero .cta { font-size: .95rem; padding: 0 12px }
+  th, td { font-size: .85rem; padding: 10px 2px }
+  figcaption { font-size: .62rem; padding: 12px; letter-spacing: .08em }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta:hover { transform: skew(-8deg) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root { scroll-behavior: smooth }
+  a { transition: background-color .18s, color .18s, transform .18s, border-color .18s }
+}

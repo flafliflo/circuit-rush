@@ -1,1 +1,232 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Circuit Rush</title><meta name="claude:search" content="Ein 3D-Rennspiel im Browser: Man läuft zu seinem Sportwagen, steigt ein und fährt auf sieben Strecken gegen Bot-Gegner, mit Boxenstopps, Reifenverschleiss, Crash-Schaden und einer Garage zum Lackieren des Autos. Arcade-Racing ähnlich klassischer Rundstrecken-Rennspiele."><link rel="icon" href="data:,"></head><body style="margin:0;background:#091016;color:white"><main>Strecke wird geladen …</main><script type="module" src="./src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circuit Rush – 3D-Rennspiel kostenlos im Browser spielen</title>
+  <meta name="description" content="Fahre auf sieben Strecken gegen bis zu sieben Bots. Plane Boxenstopps, wechsle Reifen und gestalte deinen Rennwagen. Kostenlos, ohne Installation oder Anmeldung.">
+  <link rel="canonical" href="https://flafliflo.github.io/circuit-rush/">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#070d15">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:title" content="Circuit Rush – Vollgas direkt im Browser">
+  <meta property="og:description" content="Vom Alpenring bis zur Hafenstadt bei Nacht. Sieben Strecken, Reifenwechsel und packende Duelle mit Bots.">
+  <meta property="og:url" content="https://flafliflo.github.io/circuit-rush/">
+  <meta property="og:image" content="https://flafliflo.github.io/circuit-rush/landing/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ein grüner Rennwagen auf der Startgeraden des Alpenrings">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Circuit Rush – Vollgas direkt im Browser">
+  <meta name="twitter:description" content="Sieben Strecken, bis zu sieben Bots und dein eigener Rennwagen. Kostenlos spielen.">
+  <meta name="twitter:image" content="https://flafliflo.github.io/circuit-rush/landing/og.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org", "@type": "VideoGame", "name": "Circuit Rush",
+    "url": "https://flafliflo.github.io/circuit-rush/play/",
+    "image": "https://flafliflo.github.io/circuit-rush/landing/og.jpg",
+    "inLanguage": "de", "genre": "Racing", "gamePlatform": "Web browser",
+    "applicationCategory": "GameApplication", "operatingSystem": "Any",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}
+  }
+  </script>
+  <link rel="stylesheet" href="./src/landing.css">
+</head>
+<body id="start">
+  <header>
+    <nav aria-label="Hauptnavigation">
+      <a class="logo" href="#start">Circuit <span>Rush</span></a>
+      <a href="#features">Features</a>
+      <a href="#strecken">Strecken</a>
+      <a href="#steuerung">Steuerung</a>
+      <a href="#faq">FAQ</a>
+      <a class="cta" href="./play/">Jetzt spielen</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <small>3D-Racing &nbsp; / &nbsp; Kostenlos</small>
+        <h1>Vollgas.<br>Direkt im<br><span>Browser.</span></h1>
+        <p>Vom Alpenring bis zur Hafenstadt bei Nacht. Kämpfe um jede Position und entscheide selbst, wann du an die Box fährst.</p>
+        <div class="actions">
+          <a class="cta" href="./play/">Jetzt spielen</a>
+          <a href="#strecken">Strecken ansehen ↓</a>
+        </div>
+        <p class="note">Ohne Anmeldung oder Installation</p>
+      </div>
+      <figure>
+        <img src="./landing/alpenring.jpg" fetchpriority="high" width="800" height="450" alt="Im grünen Sportwagen mit 121 km/h hinter dem roten Gegner auf dem Alpenring">
+        <figcaption>01 / Alpenring <b>Verfolgerkamera</b></figcaption>
+      </figure>
+    </section>
+    <section id="features">
+      <small>Features</small>
+      <h2>Dein Rennen</h2>
+      <div class="grid">
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 8 4h8l5 16M12 5v4m0 4v6"/></svg>
+          <h3>7 Strecken</h3>
+          <p>Such dir deinen Kurs aus. Auf die schnellen Geraden im Pinienpark folgen enge Kurven am Hafen.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18h5c9 0 1-12 10-12h5m-4-4 4 4-4 4M2 14V5h6"/></svg>
+          <h3>Bots mit Ideallinie</h3>
+          <p>Bis zu sieben Gegner folgen der Ideallinie. Wähle zwischen drei Schwierigkeitsstufen.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg>
+          <h3>Crash-Schaden</h3>
+          <p>Lass nach einem Einschlag nur den Lack leiden oder fahre mit vollem Schaden.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0"/></svg>
+          <h3>Reifen & Boxenstopp</h3>
+          <p>Soft, Medium oder Hard? Beobachte den Verschleiß und hol dir frische Reifen an der Box.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12M7 21V11h10v10M8 15h8m-8 4h8"/></svg>
+          <h3>Garage</h3>
+          <p>Gib deinem Wagen im Lackier-Editor eigene Farben und Muster. Speichere dein Design für das nächste Rennen.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h13v12H2zM15 10l7-4v12l-7-4z"/></svg>
+          <h3>Kameras & Gamepad</h3>
+          <p>Wechsle aus der Verfolgeransicht ins Cockpit und dosiere das Gas mit dem rechten Trigger.</p>
+        </article>
+      </div>
+    </section>
+    <section id="strecken">
+      <small>Streckenauswahl</small>
+      <h2>Wo startest du?</h2>
+      <div class="grid courses">
+        <a href="./play/?track=alpenring">
+          <img loading="lazy" decoding="async" src="./landing/alpenring.jpg" width="800" height="450" alt="">
+          <div>
+            <small>01 / 2,065 km</small>
+            <h3>Alpenring</h3>
+            <p>Kurze Runde zwischen Tannen und Alpengipfeln</p>
+          </div>
+        </a>
+        <a href="./play/?track=speed">
+          <img loading="lazy" decoding="async" src="./landing/speed.jpg" width="800" height="450" alt="">
+          <div>
+            <small>02 / 5,370 km</small>
+            <h3>Aurelia Speedbowl</h3>
+            <p>Lange Vollgaspassagen im Pinienpark</p>
+          </div>
+        </a>
+        <a href="./play/?track=street">
+          <img loading="lazy" decoding="async" src="./landing/street.jpg" width="800" height="450" alt="">
+          <div>
+            <small>03 / 3,419 km</small>
+            <h3>Porto Lumen</h3>
+            <p>Enge Straßen am nächtlichen Hafen</p>
+          </div>
+        </a>
+        <a href="./play/?track=mountain">
+          <img loading="lazy" decoding="async" src="./landing/mountain.jpg" width="800" height="450" alt="">
+          <div>
+            <small>04 / 3,262 km</small>
+            <h3>Kesselgrat Bergring</h3>
+            <p>Kurven und Höhenwechsel im Hochgebirge</p>
+          </div>
+        </a>
+        <a href="./play/?track=country">
+          <img loading="lazy" decoding="async" src="./landing/country.jpg" width="800" height="450" alt="">
+          <div>
+            <small>05 / 3,574 km</small>
+            <h3>Hollowmere Park</h3>
+            <p>Fließende Kurven im grünen Hügelland</p>
+          </div>
+        </a>
+        <a href="./play/?track=desert">
+          <img loading="lazy" decoding="async" src="./landing/desert.jpg" width="800" height="450" alt="">
+          <div>
+            <small>06 / 3,949 km</small>
+            <h3>Mirage Flats</h3>
+            <p>Unter Flutlicht durch die Wüste</p>
+          </div>
+        </a>
+        <a href="./play/?track=coast">
+          <img loading="lazy" decoding="async" src="./landing/coast.jpg" width="800" height="450" alt="">
+          <div>
+            <small>07 / 2,703 km</small>
+            <h3>Cala Serena</h3>
+            <p>Entlang der Steilküste ins Gegenlicht</p>
+          </div>
+        </a>
+      </div>
+    </section>
+    <section id="steuerung" class="split">
+      <div>
+        <small>Vor dem Start</small>
+        <h2>Steuerung</h2>
+        <p>Du startest neben deinem Wagen. Steig mit <kbd>E</kbd> oder <kbd>Y</kbd> ein und warte auf „LOS!“.</p>
+        <h3>Systemanforderungen</h3>
+        <p>Du brauchst WebGL 2. Wir empfehlen einen Desktop oder Laptop mit aktuellem Chrome, Edge oder Firefox. Ruckelt das Bild? Stelle die Grafik in den Optionen auf „Niedrig“.</p>
+      </div>
+      <table aria-label="Steuerung mit Tastatur und Gamepad">
+        <thead><tr><th>Aktion</th><th>Tastatur</th><th>Gamepad¹</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Ein-/Aussteigen</th><td><kbd>E</kbd></td><td>Y</td></tr>
+          <tr><th scope="row">Gehen</th><td><kbd>WASD</kbd></td><td>Linker Stick</td></tr>
+          <tr><th scope="row">Sprinten</th><td><kbd>Shift</kbd></td><td>LB</td></tr>
+          <tr><th scope="row">Gas</th><td><kbd>W / ↑</kbd></td><td>RT</td></tr>
+          <tr><th scope="row">Bremsen</th><td><kbd>S / ↓</kbd></td><td>LT</td></tr>
+          <tr><th scope="row">Lenken</th><td><kbd>A D / ← →</kbd></td><td>Linker Stick</td></tr>
+          <tr><th scope="row">Handbremse</th><td><kbd>Leertaste</kbd></td><td>A</td></tr>
+          <tr><th scope="row">Kamera</th><td><kbd>C</kbd></td><td>RB</td></tr>
+          <tr><th scope="row">Zurücksetzen</th><td><kbd>R</kbd></td><td>View</td></tr>
+          <tr><th scope="row">Pause</th><td><kbd>Esc</kbd></td><td>Menü</td></tr>
+        </tbody>
+        <caption>¹ Tastenbezeichnungen im Xbox-Layout</caption>
+      </table>
+    </section>
+    <section id="faq" class="split">
+      <div>
+        <small>FAQ</small>
+        <h2>Häufige Fragen</h2>
+      </div>
+      <div>
+        <details>
+          <summary>Ist Circuit Rush kostenlos?</summary>
+          <p>Ja. Du kannst direkt im Browser spielen und brauchst kein Konto.</p>
+        </details>
+        <details>
+          <summary>Wo bleiben meine Daten?</summary>
+          <p>Dein Browser speichert Einstellungen, Designs und Bestzeiten lokal auf diesem Gerät. Wenn du die Websitedaten löschst, gehen sie verloren.</p>
+        </details>
+        <details>
+          <summary>Wie aktiviere ich mein Gamepad?</summary>
+          <p>Verbinde deinen Controller und drücke im Spiel eine Taste darauf. Das Spiel verwendet das erste Gamepad, das dein Browser erkennt.</p>
+        </details>
+        <details>
+          <summary>Kann ich auf dem Handy spielen?</summary>
+          <p>Eine Touch-Steuerung gibt es bisher nicht. Am besten spielst du am Rechner mit Tastatur oder Gamepad.</p>
+        </details>
+      </div>
+    </section>
+    <section class="split soon">
+      <h2>Bald</h2>
+      <p>Multiplayer-Lobbys, Wetter und ein Map-Editor sind geplant. Einen festen Termin gibt es noch nicht.</p>
+    </section>
+  </main>
+  <footer class="split">
+    <div>
+      <h3>Credits</h3>
+      <p>Modelle von Quaternius über Poly Pizza, Texturen und Himmel von Poly Haven (CC0). Mit Three.js, Rapier, N8AO und postprocessing.</p>
+      <div class="actions">
+        <a href="./LICENSES.txt">Lizenzen</a>
+        <a href="./assets/CREDITS.md">Asset-Quellen</a>
+        <a href="https://github.com/flafliflo/circuit-rush">GitHub ↗</a>
+      </div>
+    </div>
+    <div>
+      <h3>Datenschutz</h3>
+      <p>Circuit Rush setzt keine Cookies und nutzt kein Tracking. Einstellungen, Designs und Bestzeiten liegen nur im lokalen Browserspeicher. GitHub Pages protokolliert beim Abruf deine IP-Adresse.</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 3200,
     rollupOptions: {
+      input: ['index.html', 'play/index.html'],
       output: { manualChunks: { physics: ['@dimforge/rapier3d-compat'] } }
     }
   }
