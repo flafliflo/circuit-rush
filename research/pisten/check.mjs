@@ -110,6 +110,6 @@ for (const T of TRACKS) {
   for (let k = 0; k < 6; k++) { const i = cum.findIndex(c => c >= k / 100 * L); dot(S[i][0], S[i][2], 3, [0, 0, 0]); }
   dot(S[0][0], S[0][2], hw + 6, [255, 0, 0]);
   P.forEach(p => dot(p[0], p[2], 2, [0, 0, 0]));
-  png(`C:/Users/flavio.zaccardi/AppData/Local/Temp/claude/s/241466622203/scratchpad/tracks/${T.id}.png`, W, H, pix);
+  png(`./tracks/${T.id}.png`, W, H, pix);
 }
 console.log(allOk ? '\nALL PASS' : '\nSOME FAIL');
