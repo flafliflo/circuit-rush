@@ -1,10 +1,11 @@
+import { biomeFiles, commonGround } from '../world/biomes'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { graphics } from './GraphicsConfig'
 
 const models = new Map<string, T.Group>()
-const textures = new Map<string, T.Texture>()
-export const assets = { models, sky: null as T.DataTexture | null, ready: false }
+export const textures = new Map<string, T.Texture>()
+export const assets = { models, skies: new Map<string, T.DataTexture>(), ready: false }
 
 // Three normally fetches data URIs. Decode them locally under connect-src 'self'.
 function embeddedBytes(uri: string) {
@@ -68,33 +69,43 @@ export async function decodeSky(png: ArrayBuffer) {
   return texture
 }
 
-// Only the browser entry point loads files. Missing assets fail independently.
-export async function loadAssets() {
-  const base = new URL('../assets/', document.baseURI).href
-  const gltf = modelLoader()
-  const images = new T.TextureLoader()
-  const pending: Promise<void>[] = []
-  for (const name of ['sports_car', 'sports_car_white', 'pine_trees', 'traffic_cone', 'tire_stack']) {
-    pending.push(gltf.loadAsync(base + 'models/' + name + '.json').then(result => {
-      models.set(name, result.scene)
-    }))
-  }
-  for (const name of ['asphalt_track', 'grass_ground', 'concrete_floor_02', 'gravel_floor']) {
-    for (const channel of ['diff', 'nor_gl', 'rough']) {
-      const key = name + '_' + channel
-      pending.push(images.loadAsync(base + 'textures/' + key + '_1k.jpg').then(texture => {
-        if (channel === 'diff') texture.colorSpace = T.SRGBColorSpace
-        texture.wrapS = texture.wrapT = T.RepeatWrapping
-        texture.repeat.setScalar(1 / graphics.tileSize)
-        textures.set(key, texture)
-      }))
-    }
-  }
-  pending.push(fetch(base + 'hdri/kloofendal_2k_rgbe.png').then(async response => {
+const requests = new Map<string, Promise<void>>()
+
+async function load(file: string) {
+  const url = new URL('../assets/' + file, document.baseURI).href
+  const name = file.split('/')[1].split('.')[0]
+  if (file.startsWith('models/')) {
+    models.set(name, (await modelLoader().loadAsync(url)).scene)
+  } else if (file.startsWith('hdri/')) {
+    const response = await fetch(url)
     if (!response.ok) throw Error(response.statusText)
-    assets.sky = await decodeSky(await response.arrayBuffer())
+    assets.skies.set(name.replace('_rgbe', ''), await decodeSky(await response.arrayBuffer()))
+  } else {
+    const texture = await new T.TextureLoader().loadAsync(url)
+    const key = name.replace('_1k', '')
+    if (key.endsWith('_diff')) texture.colorSpace = T.SRGBColorSpace
+    texture.wrapS = texture.wrapT = T.RepeatWrapping
+    texture.repeat.setScalar(1 / graphics.tileSize)
+    textures.set(key, texture)
+  }
+}
+
+async function loadFiles(files: string[]) {
+  await Promise.allSettled(files.map(file => {
+    if (!requests.has(file)) requests.set(file, load(file))
+    return requests.get(file)
   }))
-  await Promise.allSettled(pending)
+}
+
+export function loadBiome(id: string, quality: number) {
+  return loadFiles(biomeFiles(id, quality))
+}
+
+export async function loadAssets() {
+  const files = ['sports_car', 'sports_car_white', 'traffic_cone', 'tire_stack'].map(n => 'models/' + n + '.json')
+  for (const name of commonGround) for (const channel of ['diff', 'nor_gl', 'rough'])
+    files.push('textures/' + name + '_' + channel + '_1k.jpg')
+  await loadFiles(files)
   assets.ready = true
 }
 

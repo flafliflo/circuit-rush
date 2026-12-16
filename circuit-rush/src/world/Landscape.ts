@@ -1,163 +1,142 @@
-import { corridor, normalizedBounds } from './Clearance'
 import * as T from 'three'
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js'
-import { assets, surface } from '../render/Assets'
-import { graphics } from '../render/GraphicsConfig'
-import { Track } from './Track'
-import { paint } from './TrackBuilder'
+import { surface, textures } from '../render/Assets'
+import { Clearance, seaLevel, Zone } from './Clearance'
+import { biomes, type Biome } from './biomes'
+import type { Track } from './Track'
 
-function instances(scene: T.Scene, name: string, transforms: T.Matrix4[], colors?: T.Color[]) {
-  const batches: T.InstancedMesh[] = []
-  const model = assets.models.get(name)
-  if (!model || !transforms.length) return batches
-  const bounds = new T.Box3().setFromObject(model)
-  const center = bounds.getCenter(new T.Vector3())
-  const scale = 1 / (bounds.max.y - bounds.min.y)
-  model.traverse(node => {
-    if (!(node instanceof T.Mesh)) return
-    const geometry = node.geometry.clone().applyMatrix4(node.matrixWorld)
-    geometry.translate(-center.x, -bounds.min.y, -center.z).scale(scale, scale, scale)
-    const batch = new T.InstancedMesh(geometry, node.material, transforms.length)
-    batch.castShadow = batch.receiveShadow = true
-    transforms.forEach((matrix, index) => {
-      batch.setMatrixAt(index, matrix)
-      if (colors) batch.setColorAt(index, colors[index])
-    })
-    scene.add(batch)
-    batches.push(batch)
-  })
-  return batches
+export function effect(material: T.Material, key: string, compile: T.Material['onBeforeCompile']) {
+  material.customProgramCacheKey = () => key
+  material.userData.effect = material.onBeforeCompile = compile
 }
 
-export function landscape(scene: T.Scene, track: Track, random: () => number) {
-  const grid = corridor(track)
-  const noise = new SimplexNoise({ random })
-  const { id, startT, pitLane } = track.definition
-  const dunes = id === 'desert', water = id === 'street' || id === 'coast'
-  const bounds = new T.Box3().setFromPoints(track.samples).expandByScalar(480)
-  const size = bounds.getSize(new T.Vector3()), center = bounds.getCenter(new T.Vector3())
-  const plane = new T.PlaneGeometry(size.x, size.z, Math.ceil(size.x / 8), Math.ceil(size.z / 8))
-    .rotateX(-Math.PI / 2).translate(center.x, 0, center.z)
-  const point = new T.Vector3(), road = new T.Vector3()
-  const { position, uv } = plane.attributes
-  const colors = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
-  const earth = new T.Color(0x98785a)
-  const tint = new T.Color()
-  for (let index = 0; index < position.count; index++) {
-    const x = position.getX(index)
-    const z = position.getZ(index)
-    point.set(x, 0, z)
-    const t = track.closestT(point)
-    const lateral = track.lateralOffset(point, t)
-    track.pointAt(t, road)
-    const clearance = Math.hypot(x - road.x, z - road.z) - track.barrier(t, lateral)
-    const fade = dunes && !grid.clear(point, 12) ? 0 : T.MathUtils.smoothstep(clearance, 8, 110)
-    const hill = noise.noise(x / 100, z / 100)
-    const relief = dunes ? 12 + 12 * Math.sin(x / 37 + hill * 2) : id === 'street' ? 0 : 8 + hill * 17
-    const land = road.y - 1.8 + fade * relief
-    const shore = water && z < 0 ? T.MathUtils.smoothstep(clearance, 2, 32) : 0
-    position.setY(index, T.MathUtils.lerp(land, -9, shore))
-    uv.setXY(index, x, z)
-    tint.setHex(0xe1efcc).lerp(earth, .5 + .5 * noise.noise(x / 32, z / 32))
-    colors.setXYZ(index, tint.r, tint.g, tint.b)
-  }
-  plane.setAttribute('color', colors)
-  plane.computeVertexNormals()
-  const material = surface(dunes || id === 'street' ? 'gravel_floor' : 'grass_ground', 0x698c44)
-  if (dunes) material.color.setHex(0xffce83)
-  if (id === 'street') material.color.setHex(0x596374)
-  if (track.weather?.frozen) {
-    material.map = null
-    material.color.setHex(0xe4efff)
-  }
+function terrainMaterial(biome: Biome, quality: number, frozen: boolean) {
+  const material = surface(biome.ground[0], biome.tint)
   material.vertexColors = true
-  const ground = new T.Mesh(plane, material)
-  ground.receiveShadow = true
-  scene.add(ground)
-
-  const dummy = new T.Object3D()
-  const trees: T.Matrix4[] = []
-  const shades: T.Color[] = []
-  const count = id === 'street' ? 0 : graphics.trees[2]
-  const tree = normalizedBounds(dunes ? undefined : assets.models.get('pine_trees'))
-  const footprint = new T.Box3(), extent = new T.Vector3()
-  function fits(bounds: T.Box3) {
-    dummy.updateMatrix()
-    footprint.copy(bounds).applyMatrix4(dummy.matrix).getSize(extent)
-    return grid.clear(dummy.position, extent.x / 2, extent.z / 2)
+  if (frozen) {
+    material.map = material.normalMap = material.roughnessMap = null
+    material.color.setHex(0xe4efff)
+    return material
   }
-  while (trees.length < count) {
-    // Anchor each tree to a terrain vertex, including on slopes.
-    const index = Math.floor(random() * position.count)
-    dummy.position.fromBufferAttribute(position, index)
-    const t = track.closestT(dummy.position)
-    const offset = track.lateralOffset(dummy.position, t)
-    const nearStart = Math.abs(t - startT - Math.round(t - startT)) * track.length < 85
-    if (Math.abs(offset) < track.barrier(t, offset) + (nearStart ? 30 : 10) ||
-      Math.abs(offset) > 155 || water && dummy.position.z < 0) continue
-    dummy.rotation.y = random() * Math.PI * 2
-    dummy.scale.setScalar((id === 'speed' ? 16 : 9) + 13 * random())
-    if (!fits(tree)) continue
-    trees.push(dummy.matrix.clone())
-    shades.push(id === 'country' ? new T.Color(1.5, 1.35, .45) : new T.Color().setRGB(.65 + random() * .5, .8 + random() * .5, .75 + random()))
-  }
-  const batches = dunes ? [] : instances(scene, 'pine_trees', trees, shades)
-  if (!batches.length && count) {
-    const trunks = new T.InstancedMesh(new T.CylinderGeometry(.018, .033, dunes ? .9 : .4, 7).translate(0, dunes ? .45 : .2, 0), paint(0x553825), count)
-    const foliage = dunes ? new T.SphereGeometry(1, 6, 4).scale(.105, .05, .23).translate(0, .9, .16)
-      : new T.ConeGeometry(.23, .76, 9).translate(0, .62, 0)
-    const leaves = dunes ? 7 : 1
-    const crowns = new T.InstancedMesh(foliage, paint(0x286542), count * leaves)
-    trees.forEach((matrix, index) => {
-      trunks.setMatrixAt(index, matrix)
-      for (let j = 0; j < leaves; j++) {
-        const turn = new T.Matrix4().makeRotationY(j * Math.PI * 2 / leaves)
-        crowns.setMatrixAt(index * leaves + j, turn.premultiply(matrix))
-        crowns.setColorAt(index * leaves + j, shades[index])
-      }
+  if (!quality || !material.map) return material
+  const layers = biome.ground
+  material.roughnessMap = null
+  material.normalMap = textures.get(layers[0] + '_nor_gl') ?? null
+  effect(material, 'terrain-' + biome.horizon, shader => {
+    const shared = 'varying vec4 weights; varying vec3 landPos; varying vec3 landNormal;\n'
+    shader.vertexShader = shared + 'attribute vec4 blend;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      weights = blend;
+      landPos = position;
+      landNormal = normal;
+    `)
+    let uniforms = shared
+    let color = 'vec3 splat = vec3(0.); vec3 axis = pow(abs(landNormal), vec3(4.)); axis /= max(.001, dot(axis,vec3(1.)));\n'
+    let normals = 'vec3 terrainNormal = vec3(0.);\n'
+    layers.forEach((name, i) => {
+      uniforms += 'uniform sampler2D tile' + i + ', bump' + i + ';\n'
+      shader.uniforms['tile' + i] = { value: textures.get(name + '_diff') ?? material.map }
+      shader.uniforms['bump' + i] = { value: textures.get(name + '_nor_gl') ?? material.normalMap }
+      const detail = name === 'rocky_terrain_02'
+        ? `(texture2D(tile${i},landPos.zy/5.).rgb*axis.x + texture2D(tile${i},landPos.xz/5.).rgb*axis.y + texture2D(tile${i},landPos.xy/5.).rgb*axis.z)`
+        : `texture2D(tile${i},landPos.xz/5.).rgb`
+      color += `splat += weights[${i}] * mix(${detail},texture2D(tile${i},landPos.xz/37.).rgb,.26);\n`
+      normals += `terrainNormal += weights[${i}] * texture2D(bump${i},landPos.xz/5.).rgb;\n`
     })
-    crowns.castShadow = true
-    batches.push(trunks, crowns)
-    scene.add(trunks, crowns)
-  }
-
-  const cones: T.Matrix4[] = []
-  const tires: T.Matrix4[] = []
-  const cone = normalizedBounds(assets.models.get('traffic_cone'))
-  const stack = normalizedBounds(assets.models.get('tire_stack'))
-  const { widthSegments: nx, heightSegments: nz } = plane.parameters
-  function roadside(t: number, side: number, bounds: T.Box3, list: T.Matrix4[]) {
-    for (let distance = 2; distance <= 40; distance += 2) {
-      track.offset(t, side * (track.barrier(t, side) + distance), dummy.position)
-      if (!fits(bounds)) continue
-      // Interpolate on the same triangle as PlaneGeometry, including banked turns.
-      const u = (dummy.position.x - planeOrigin.x) * nx / size.x
-      const v = (dummy.position.z - planeOrigin.z) * nz / size.z
-      const x = Math.floor(u), z = Math.floor(v), a = z * (nx + 1) + x
-      const dx = u - x, dz = v - z
-      const b = position.getY(a + 1), c = position.getY(a + nx + 1)
-      dummy.position.y = dx + dz <= 1
-        ? position.getY(a) * (1 - dx - dz) + b * dx + c * dz
-        : position.getY(a + nx + 2) * (dx + dz - 1) + b * (1 - dz) + c * (1 - dx)
-      dummy.updateMatrix()
-      list.push(dummy.matrix.clone())
-      return
-    }
-  }
-  const planeOrigin = new T.Vector3().fromBufferAttribute(position, 0)
-  dummy.scale.setScalar(.85)
-  for (let z = -80; z <= 80; z += 8) {
-    const t = startT + z / track.length, side = pitLane.side === 'left' ? 1 : -1
-    roadside(t, side, cone, cones)
-  }
-  dummy.scale.setScalar(1.15)
-  for (let distance = 0; distance < track.length; distance += 4) {
-    const progress = distance / track.length
-    const bank = track.slope(progress)
-    if (Math.abs(bank) < .048) continue
-    roadside(progress, Math.sign(bank), stack, tires)
-  }
-  instances(scene, 'traffic_cone', cones)
-  instances(scene, 'tire_stack', tires)
-  return batches
+    const normalChunk = T.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)\.xyz/g, 'terrainNormal')
+    shader.fragmentShader = uniforms + shader.fragmentShader
+      .replace('#include <map_fragment>', color + 'diffuseColor.rgb *= splat;')
+      .replace('#include <normal_fragment_maps>', normals + normalChunk)
+  })
+  return material
 }
+
+export function landscape(scene: T.Scene, track: Track, random: () => number, quality: number) {
+  const biome = biomes[track.definition.id]
+  const grid = new Clearance(track)
+  const noise = new SimplexNoise({ random })
+  const { min, max } = grid.bounds
+  const step = quality ? 9 : 14
+  const nx = Math.ceil((max.x - min.x) / step), nz = Math.ceil((max.z - min.z) / step)
+  const plane = new T.PlaneGeometry(nx * step, nz * step, nx, nz)
+    .rotateX(-Math.PI / 2).translate(min.x + nx * step / 2, 0, min.z + nz * step / 2)
+  const { position, uv } = plane.attributes
+  const color = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
+  const blend = new T.BufferAttribute(new Float32Array(position.count * 4), 4)
+  const tint = new T.Color(biome.tint), p = new T.Vector3()
+  const smooth = T.MathUtils.smoothstep
+  const frozen = !!track.weather?.frozen
+  const type = biome.horizon
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i)
+    p.set(x, 0, z)
+    const t = track.closestT(p)
+    const d = track.lateralOffset(p, t)
+    const edge = track.offset(t, Math.sign(d) * track.barrier(t, d))
+    const clearance = Math.abs(d) - track.barrier(t, d)
+    const hill = noise.noise(x / 107, z / 107)
+    const relief = type === 'mesas' ? 12 + 12 * Math.sin(x / 37 + hill * 2)
+      : type === 'skyline' ? 0 : type === 'fields' ? hill * 3
+      : type === 'bowl' || type === 'peaks' ? 28 + hill * 60 : 9 + hill * 16
+    const gap = Math.min(clearance, grid.distance[grid.index(x, z)] ?? 1000)
+    const fade = smooth(gap, 18, 135)
+    // Positive offsets face out to sea around Cala Serena. Leave room for
+    // runoff and the starting grandstands before descending to the beach.
+    const island = type === 'islands'
+    const shore = island ? (d > 0 ? smooth(gap, 22, 62) : 0)
+      : biome.water ? smooth(-z, 32, 65) * smooth(gap, 16, 44) : 0
+    const land = edge.y - 1.65 + fade * (island ? 5 + hill * 7 : relief)
+    position.setY(i, T.MathUtils.lerp(land, -10, shore))
+    uv.setXY(i, x, z)
+  }
+  plane.computeVertexNormals()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = position.getZ(i), y = position.getY(i)
+    const slope = 1 - plane.attributes.normal.getY(i)
+    const macro = noise.noise(x / 52, z / 52)
+    const steep = smooth(slope, .1, .28)
+    const snow = biome.snowLine === undefined ? 0 : smooth(y + macro * 6, biome.snowLine - 8, biome.snowLine + 8) * (1 - steep * .7)
+    const wear = 1 - smooth(grid.distance[grid.index(x, z)] ?? 100, 3, 22)
+    let second = smooth(macro + wear * .35, -.35, .8)
+    let third = steep
+    if (type === 'bowl') second = .57 + steep * .43
+    if (type === 'islands') second = 1 - smooth(y + macro, seaLevel + 1, seaLevel + 6)
+    if (type === 'fields' || type === 'skyline') third = wear * .8
+    if (type === 'park' || type === 'mesas') third = .28 * wear + .3 * steep
+    const base = (1 - third) * (1 - snow)
+    blend.setXYZW(i, (1 - second) * base, second * base, third * (1 - snow) + (type === 'bowl' ? snow : 0),
+      type === 'peaks' ? snow : 0)
+    const stripe = type === 'park' ? .13 * Math.sin(x / 6 + z / 14 + macro) : 0
+    const shade = 1 + .16 * macro + stripe
+    const c = frozen ? new T.Color(0xffffff) : tint.clone().lerp(new T.Color(0xffffff), snow + steep * (1 - snow))
+    color.setXYZ(i, c.r * shade, c.g * shade, c.b * shade)
+  }
+  plane.setAttribute('color', color)
+  plane.setAttribute('blend', blend)
+  const terrain = new T.Mesh(plane, terrainMaterial(biome, quality, frozen))
+  terrain.receiveShadow = true
+  scene.add(terrain)
+
+  // PlaneGeometry uses the diagonal between the upper-right and lower-left vertices.
+  function heightAt(x: number, z: number) {
+    const u = (x - min.x) / step, v = (z - min.z) / step
+    const col = Math.floor(u), row = Math.floor(v)
+    if (col < 0 || col >= nx || row < 0 || row >= nz) return NaN
+    const a = row * (nx + 1) + col, dx = u - col, dz = v - row
+    const b = position.getY(a + 1), c = position.getY(a + nx + 1)
+    return dx + dz <= 1 ? position.getY(a) * (1 - dx - dz) + b * dx + c * dz
+      : position.getY(a + nx + 2) * (dx + dz - 1) + b * (1 - dz) + c * (1 - dx)
+  }
+  if (biome.water) for (let i = 0; i < grid.mask.length; i++) {
+    const x = min.x + (i % grid.width) * 2 + 1, z = min.z + Math.floor(i / grid.width) * 2 + 1
+    if ((type === 'islands' || z < 0) && heightAt(x, z) < seaLevel) grid.mask[i] |= Zone.Water
+    else grid.mask[i] &= ~Zone.Water
+  }
+  function grassy(x: number, z: number) {
+    const i = Math.round((x - min.x) / step) + (nx + 1) * Math.round((z - min.z) / step)
+    return !!biome.grass && !frozen && blend.getX(i) > .5
+  }
+  return { grid, biome, heightAt, grassy, noise, quality, random, track }
+}
+
+export type Land = ReturnType<typeof landscape>

@@ -91,7 +91,15 @@ export class Pipeline {
     shadows.dispose()
     const register = (material: T.Material) => {
       if (material instanceof T.MeshStandardMaterial && !shadows.shaders.has(material)) {
+        const effect = material.userData.effect as T.Material['onBeforeCompile'] | undefined
         shadows.setupMaterial(material)
+        if (effect) {
+          const shadow = material.onBeforeCompile
+          material.onBeforeCompile = (shader, renderer) => {
+            shadow.call(material, shader, renderer)
+            effect.call(material, shader, renderer)
+          }
+        }
         material.needsUpdate = true
       }
     }

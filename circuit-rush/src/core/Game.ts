@@ -20,7 +20,7 @@ import { Hud } from '../ui/Hud'
 import { EngineSound } from '../audio/EngineSound'
 import '../ui/styles.css'
 
-import { assets } from '../render/Assets'
+import { assets, loadBiome } from '../render/Assets'
 import { createRenderer, Pipeline } from '../render/Pipeline'
 import { TireEffects } from '../render/TireEffects'
 
@@ -40,19 +40,19 @@ export class Game {
   private selectingService = false
   private paused = false
   private scene = new T.Scene()
-  private menus = new Menus(action => this.action(action))
-  private lowGraphics = !this.menus.settings.quality
-  private renderer = createRenderer(this.lowGraphics)
+  private menus: Menus
+  private lowGraphics: boolean
+  private renderer: T.WebGLRenderer
   private pipeline?: Pipeline
   private effects?: TireEffects
   private world = new R.World({ x: 0, y: -9.81, z: 0 })
   private time = new Time()
-  private track = new Track(tracks[this.menus.selected])
-  private line = new RacingLine(this.track)
+  private track: Track
+  private line: RacingLine
   private environment: Environment
   private rig = new CameraRig()
-  private input = new Input(this.renderer.domElement)
-  private hud = new Hud(this.track)
+  private input: Input
+  private hud: Hud
   private audio = new EngineSound()
   private cars: Vehicle[] = []
   private crashEffects = assets.ready ? new CrashEffects(this.scene) : undefined
@@ -65,7 +65,21 @@ export class Game {
   private last = 0
   private uiTime = 0
   private repaint = false
-  constructor() {
+  static async create() {
+    const menus = new Menus(() => {})
+    await loadBiome(tracks[menus.selected].id, menus.settings.quality)
+    return new Game(menus)
+  }
+  constructor(menus = new Menus(() => {})) {
+    this.menus = menus
+    menus.action = action => this.action(action)
+    this.lowGraphics = !menus.settings.quality
+    this.renderer = createRenderer(this.lowGraphics)
+    this.track = new Track(tracks[menus.selected])
+    this.line = new RacingLine(this.track)
+    this.input = new Input(this.renderer.domElement)
+    this.hud = new Hud(this.track)
+
     document.body.prepend(this.renderer.domElement)
     if (assets.ready) this.effects = new TireEffects(this.scene)
     this.world.timestep = dt
@@ -107,7 +121,14 @@ export class Game {
     buildTrack(this.scene, this.world, this.track)
     this.environment = new Environment(this.scene, this.renderer, this.track, this.menus.settings.quality)
   }
-  private action(action: string) {
+  private action(action: string, loaded = false) {
+    const { selected, settings } = this.menus
+    const rebuild = this.track.definition !== tracks[selected] || this.environment.preset !== settings.quality
+    if (!loaded && assets.ready && rebuild && (action === 'home' || action === 'start')) {
+      this.menus.show('Laden …', '')
+      loadBiome(tracks[selected].id, settings.quality).then(() => this.action(action, true))
+      return
+    }
     this.paused = false; this.input.clear()
     if (action === 'garage') {
       this.menus.hide()
@@ -146,7 +167,7 @@ export class Game {
     this.line.traffic.length = 0
     this.cars.length = this.bots.length = 0
     const choice = home ? WeatherKind.Dry : s.weather
-    if (this.track.definition !== tracks[this.menus.selected] || choice !== WeatherKind.Dry ||
+    if (rebuild || choice !== WeatherKind.Dry ||
         this.line.weather.kind !== WeatherKind.Dry) {
       this.switchTrack(choice, Math.floor(Math.random() * 4294967296))
     }
@@ -272,6 +293,7 @@ export class Game {
       return
     }
     input.poll()
+    if (input.pressed('KeyV')) this.environment.toggleDebug()
     if (input.pressed('Escape')) {
       if (this.paused) this.action('resume')
       else this.pause()
